@@ -532,7 +532,7 @@ TEST(DocraftLoomCraftLanguageParserTest, AbsoluteImagePathIsLeftUntouched)
   project.write("abs.craft", xml);
 
   docraft::craft::DocraftLoomCraftLanguageParser parser;
-  parser.set_base_directory(std::filesystem::temp_directory_path() / "elsewhere");
+  parser.set_base_directory(project.dir / "elsewhere");
   ASSERT_NO_THROW(parser.load_from_file(project.dir / "abs.craft"));
   EXPECT_EQ(first_image(parser.edit_creator())->path(), absolute);
 }

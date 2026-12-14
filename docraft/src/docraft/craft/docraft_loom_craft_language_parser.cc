@@ -113,8 +113,7 @@ namespace docraft::craft {
             }
             const std::string src = src_attr.as_string();
             const auto resolved = docraft::utils::DocraftFileUtils::resolve_against(src, base_directory);
-            std::error_code ec;
-            if (!std::filesystem::is_regular_file(resolved, ec))
+            if (std::error_code ec; !std::filesystem::is_regular_file(resolved, ec))
             {
                 throw docraft::exception::InvalidInputException(
                     "Font file not found: " + resolved.string() + " (src=\"" + src + "\")");

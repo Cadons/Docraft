@@ -246,15 +246,14 @@ namespace docraft::loom::craft {
         {
             // Templating first, so `${...}` in src is expanded before the path is resolved.
             const std::string src = render_template_text(*data.path);
-            if (src.find("${") != std::string::npos)
+            if (src.contains("${"))
             {
                 // Still unresolved (non-strict engine): can't be a real file, leave as-is.
                 node.set_path(src);
                 return;
             }
             const auto resolved = docraft::utils::DocraftFileUtils::resolve_against(src, base_directory_);
-            std::error_code ec;
-            if (verify_image_files_ && !std::filesystem::is_regular_file(resolved, ec))
+            if (std::error_code ec; verify_image_files_ && !std::filesystem::is_regular_file(resolved, ec))
             {
                 throw docraft::exception::InvalidInputException(
                     "Image file not found: " + resolved.string() + " (src=\"" + src + "\")");
