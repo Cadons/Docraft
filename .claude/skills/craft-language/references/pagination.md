@@ -35,9 +35,10 @@ renders as overflow on one page instead of splitting.
 
 Forces an unconditional page advance whenever encountered among the Body's **top-level**
 children, regardless of remaining room on the current page. Draws nothing itself. It must be a
-direct child of `<Body>` to have this effect — nested inside another container (e.g. a
-`<Rectangle>` or `<Layout>`) it still builds as a valid (invisible) node, but does **not** force
-a break, since pagination only special-cases its direct iteration over Body's own children.
+direct child of `<Body>` (a `<Foreach>` directly under `<Body>` is fine: it expands in place).
+Anywhere else — `<Header>`, `<Footer>`, `<Layout>`, `<Rectangle>`, a `<Foreach>` inside a
+container — it is a **parse error** (`InvalidInputException`: `<NewPage/> is only allowed directly
+inside <Body> (found inside <Layout>)`). Pagination does not descend into containers.
 
 ```xml
 <Body>

@@ -157,7 +157,11 @@ Colors can be specified as:
 Page Break
 ----------
 
-Insert ``<NewPage/>`` to force a manual page break.
+Insert ``<NewPage/>`` to force a manual page break. It is only allowed as a direct child of
+``<Body>`` (or of a ``<Foreach>`` that is itself directly inside ``<Body>``). Placing it inside
+``<Header>``, ``<Footer>``, ``<Layout>``, ``<Rectangle>`` or any other container is a parse
+error, because pagination only looks at the direct children of ``<Body>`` and never descends
+into containers.
 
 .. code-block:: xml
 

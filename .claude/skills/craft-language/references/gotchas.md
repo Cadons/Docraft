@@ -65,3 +65,8 @@ one is a case where a document parses fine but doesn't do what a reasonable auth
     therefore breaks lines where you wrote them, so write a reflowing paragraph on one source
     line. Leading/trailing whitespace of the whole text is trimmed; runs of spaces within a line
     collapse to one space.
+
+12. **`<NewPage/>` must be a direct child of `<Body>`.** Nested anywhere else (`<Header>`,
+    `<Footer>`, `<Layout>`, `<Rectangle>`, or a `<Foreach>` inside one of those) it is a parse
+    error. Pagination never descends into containers, so content wrapped in a `<Layout>` or
+    `<Rectangle>` is not split across pages.
