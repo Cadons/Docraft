@@ -37,6 +37,120 @@ namespace docraft::test {
             return utils::MockPageBackend{std::make_shared<utils::MockBackendSharedState>(config)};
         }
 
+        // Gives every settable style/identity property of a Text a non-default value, so
+        // a clone that silently drops any of them is caught by expect_same_text_style.
+        void apply_non_default_style(loom::nodes::DocraftLoomText &text) {
+            text.set_font_family("Courier");
+            text.set_font_size(17.5F);
+            text.set_bold(true);
+            text.set_italic(true);
+            text.set_underline(true);
+            text.set_strikeout(true);
+            text.set_color(DocraftColor::fromRGB(0.25F, 0.5F, 0.75F, 1.0F));
+            text.set_alignment(loom::nodes::TextAlignment::kRight);
+            text.set_wrap_width(50.0F);
+            text.set_ascent(8.5F);
+            text.set_descent(-3.5F);
+            text.set_name("styled");
+            text.set_padding(1.5F);
+            text.set_margin(1.0F, 2.0F, 3.0F, 4.0F);
+            text.set_z_index(7);
+            text.set_position_mode(loom::nodes::DocraftPositionType::kAbsolute);
+            text.set_explicit_position({.x = 11.0F, .y = 12.0F});
+        }
+
+        // Compares every style getter (everything but the text content, wrapped lines
+        // and layout box, which a split deliberately replaces per fragment).
+        void expect_same_text_style(const loom::nodes::DocraftLoomText &expected,
+                                    const loom::nodes::DocraftLoomText &actual) {
+            EXPECT_EQ(actual.font_family(), expected.font_family());
+            EXPECT_EQ(actual.font_size(), expected.font_size());
+            EXPECT_EQ(actual.bold(), expected.bold());
+            EXPECT_EQ(actual.italic(), expected.italic());
+            EXPECT_EQ(actual.underline(), expected.underline());
+            EXPECT_EQ(actual.strikeout(), expected.strikeout());
+            EXPECT_EQ(actual.color().toRGB().r, expected.color().toRGB().r);
+            EXPECT_EQ(actual.color().toRGB().g, expected.color().toRGB().g);
+            EXPECT_EQ(actual.color().toRGB().b, expected.color().toRGB().b);
+            EXPECT_EQ(actual.color().toRGB().a, expected.color().toRGB().a);
+            EXPECT_EQ(actual.alignment(), expected.alignment());
+            EXPECT_EQ(actual.wrap_width(), expected.wrap_width());
+            EXPECT_EQ(actual.width(), expected.width());
+            EXPECT_EQ(actual.ascent(), expected.ascent());
+            EXPECT_EQ(actual.descent(), expected.descent());
+            EXPECT_EQ(actual.name(), expected.name());
+            EXPECT_EQ(actual.padding(), expected.padding());
+            EXPECT_EQ(actual.margin().top, expected.margin().top);
+            EXPECT_EQ(actual.margin().right, expected.margin().right);
+            EXPECT_EQ(actual.margin().bottom, expected.margin().bottom);
+            EXPECT_EQ(actual.margin().left, expected.margin().left);
+            EXPECT_EQ(actual.z_index(), expected.z_index());
+            EXPECT_EQ(actual.position_mode(), expected.position_mode());
+            EXPECT_EQ(actual.explicit_position().x, expected.explicit_position().x);
+            EXPECT_EQ(actual.explicit_position().y, expected.explicit_position().y);
+        }
+
+        // Runs a header row + one 12-line oversized row (whose text uses `body_text`) through
+        // pagination on a 100x100 page and returns the two resulting tables.
+        struct SplitResult {
+            std::shared_ptr<loom::nodes::DocraftLoomVStack> body;
+            std::shared_ptr<loom::nodes::DocraftLoomTable> page0;
+            std::shared_ptr<loom::nodes::DocraftLoomTable> page1;
+            int total_pages = 0;
+        };
+
+        SplitResult split_styled_row(const std::shared_ptr<loom::nodes::DocraftLoomText> &body_text,
+                                     const std::shared_ptr<loom::nodes::DocraftLoomText> &header_text) {
+            constexpr float kLineHeight = 10.0F;
+            constexpr int kLineCount = 12;
+            std::vector<std::string> lines;
+            for (int i = 0; i < kLineCount; ++i) {
+                lines.push_back("L" + std::to_string(i));
+            }
+            const auto proof = docraft::test::utils::LayoutBoxTestAccess::make_layout_proof();
+            body_text->set_wrapped_lines(lines);
+            body_text->edit_layout_box().measured_size = {.width = 50.0F, .height = kLineHeight * kLineCount};
+            body_text->edit_layout_box().edit_frame(proof) = {
+                .position = {.x = 0.0F, .y = 20.0F}, .size = {.width = 50.0F, .height = kLineHeight * kLineCount}
+            };
+            auto content_cell = std::make_shared<loom::nodes::DocraftLoomTableCell>();
+            content_cell->set_content(body_text);
+            const float natural = (kLineHeight * kLineCount) + (2.0F * loom::nodes::DocraftLoomTable::kCellPaddingY);
+            content_cell->edit_layout_box().measured_size = {.width = 50.0F, .height = natural};
+            content_cell->edit_layout_box().edit_frame(proof) = {
+                .position = {.x = 0.0F, .y = 20.0F}, .size = {.width = 50.0F, .height = natural}
+            };
+
+            auto header_cell = make_positioned_cell(10.0F, 10.0F, true);
+            if (header_text) {
+                header_text->edit_layout_box().edit_frame(proof) = {
+                    .position = {.x = 0.0F, .y = 10.0F}, .size = {.width = 50.0F, .height = 10.0F}
+                };
+                header_cell->set_content(header_text);
+            }
+
+            auto table = std::make_shared<loom::nodes::DocraftLoomTable>();
+            table->add_row({header_cell});
+            table->add_row({content_cell});
+            table->edit_layout_box().edit_frame(proof) = {
+                .position = {.x = 0.0F, .y = 10.0F}, .size = {.width = 50.0F, .height = 10.0F + natural}
+            };
+
+            SplitResult result;
+            result.body = std::make_shared<loom::nodes::DocraftLoomVStack>();
+            result.body->edit_layout_box().edit_frame(proof);
+            result.body->add_child(table);
+
+            auto page_backend = make_standard_page_backend();
+            loom::pipeline::DocraftLoomPaginationProcessor processor;
+            result.total_pages = processor.paginate_body(*result.body, 10.0F, 80.0F, &page_backend);
+            if (result.body->children_count() == 2) {
+                result.page0 = std::dynamic_pointer_cast<loom::nodes::DocraftLoomTable>(result.body->edit_child(0));
+                result.page1 = std::dynamic_pointer_cast<loom::nodes::DocraftLoomTable>(result.body->edit_child(1));
+            }
+            return result;
+        }
+
         // A VStack body with a single positioned DocraftLoomText child -- optionally
         // named, for tests that need to assert the overflow warning names the node.
         std::shared_ptr<loom::nodes::DocraftLoomVStack> make_single_text_body(
@@ -263,6 +377,55 @@ namespace docraft::test {
         EXPECT_EQ(reconstructed, lines);
 
         EXPECT_TRUE(page1->cell(0, 0)->is_title()); // header repeated onto the continuation
+    }
+
+    // Regression test for #110: split_row_content() clones the cell through clone_cell(),
+    // which used to copy Text style field by field and skipped strikeout (and anything
+    // else not listed). Every fragment -- kept, remainder, and the header repeated onto
+    // the continuation -- must carry every style property of the original.
+    TEST(DocraftLoomPaginationProcessorTest, SplitCellFragmentsKeepEveryTextStyleProperty) {
+        auto body_text = std::make_shared<loom::nodes::DocraftLoomText>("irrelevant");
+        apply_non_default_style(*body_text);
+        auto header_text = std::make_shared<loom::nodes::DocraftLoomText>("H");
+        apply_non_default_style(*header_text);
+        header_text->set_font_size(9.0F);
+        header_text->set_name("header");
+
+        const auto result = split_styled_row(body_text, header_text);
+        ASSERT_EQ(result.total_pages, 2);
+        ASSERT_NE(result.page0, nullptr);
+        ASSERT_NE(result.page1, nullptr);
+
+        const auto kept = std::dynamic_pointer_cast<loom::nodes::DocraftLoomText>(result.page0->cell(1, 0)->content());
+        const auto remainder =
+                std::dynamic_pointer_cast<loom::nodes::DocraftLoomText>(result.page1->cell(1, 0)->content());
+        const auto repeated_header =
+                std::dynamic_pointer_cast<loom::nodes::DocraftLoomText>(result.page1->cell(0, 0)->content());
+        ASSERT_NE(kept, nullptr);
+        ASSERT_NE(remainder, nullptr);
+        ASSERT_NE(repeated_header, nullptr);
+
+        expect_same_text_style(*body_text, *kept);
+        expect_same_text_style(*body_text, *remainder);
+        expect_same_text_style(*header_text, *repeated_header);
+        EXPECT_NE(kept.get(), body_text.get());
+        EXPECT_NE(remainder.get(), kept.get());
+    }
+
+    TEST(DocraftLoomPaginationProcessorTest, SplitStruckOutCellKeepsStrikeoutOnAllFragments) {
+        auto body_text = std::make_shared<loom::nodes::DocraftLoomText>("irrelevant");
+        body_text->set_strikeout(true);
+        body_text->set_wrap_width(50.0F);
+
+        const auto result = split_styled_row(body_text, nullptr);
+        ASSERT_EQ(result.total_pages, 2);
+        ASSERT_NE(result.page0, nullptr);
+        ASSERT_NE(result.page1, nullptr);
+        for (const auto &page: {result.page0, result.page1}) {
+            const auto text = std::dynamic_pointer_cast<loom::nodes::DocraftLoomText>(page->cell(1, 0)->content());
+            ASSERT_NE(text, nullptr);
+            EXPECT_TRUE(text->strikeout());
+        }
     }
 
     // Regression test for #58: a non-table node taller than the available page height
