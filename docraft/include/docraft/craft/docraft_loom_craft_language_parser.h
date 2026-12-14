@@ -67,6 +67,17 @@ namespace docraft::craft {
         void set_template_engine(std::shared_ptr<docraft::templating::DocraftTemplateEngine> template_engine);
 
         /**
+         * @brief Sets the directory relative `src` paths (`<Image src>`, `<FontNormal src>`
+         * and the other font variants) are resolved against. `load_from_file()` defaults it
+         * to the loaded file's directory; `parse()` defaults to none (relative paths then
+         * resolve against the process working directory). An explicit value set here wins
+         * over the `load_from_file()` default. Absolute paths are never changed.
+         * A referenced file that does not exist makes parse()/load_from_file() throw an
+         * `InvalidInputException` naming the resolved path.
+         */
+        void set_base_directory(const std::filesystem::path& base_directory);
+
+        /**
          * @brief Parses a full Craft-language document from a string and builds/stores
          * the resulting `DocraftLoomPdfCreator`, retrievable via `edit_creator()`.
          * @param xml_string XML source as string.
@@ -77,7 +88,8 @@ namespace docraft::craft {
 
         /**
          * @brief Loads and parses a full Craft-language document from file, same as
-         * `parse()`.
+         * `parse()`, but relative image/font `src` paths resolve against the file's
+         * directory (unless set_base_directory() was called).
          * @param path Path to the `.craft` XML file.
          */
         void load_from_file(const std::filesystem::path& path);
@@ -93,6 +105,8 @@ namespace docraft::craft {
         void build_from_document(const pugi::xml_node& document_node);
 
         std::shared_ptr<loom::DocraftLoomPdfCreator> creator_;
+        std::optional<std::filesystem::path> explicit_base_directory_;
+        std::optional<std::filesystem::path> base_directory_;
         std::shared_ptr<docraft::templating::DocraftTemplateEngine> template_engine_;
     };
 } // namespace docraft::craft

@@ -16,6 +16,7 @@
 
 #pragma once
 
+#include <filesystem>
 #include <memory>
 #include <optional>
 #include <string>
@@ -100,6 +101,22 @@ namespace docraft::loom::craft {
          */
         void set_default_font_family(const std::string& font_family);
 
+        /**
+         * @brief Sets the directory relative `<Image src="...">` paths are resolved
+         * against (the `.craft` file's directory when loaded via `load_from_file()`).
+         * Unset by default: relative paths are then left as written (process CWD).
+         * Absolute paths and inline-data images are never affected.
+         */
+        void set_base_directory(const std::filesystem::path& base_directory);
+
+        /**
+         * @brief When enabled, building an `<Image src="...">` whose resolved file does not
+         * exist throws `InvalidInputException` naming the resolved path, instead of
+         * deferring to a raw backend error at render time. Disabled by default (low-level
+         * tree building with placeholder paths); the document-level parser enables it.
+         */
+        void set_verify_image_files(bool verify) { verify_image_files_ = verify; }
+
     private:
         using ParsedElement = docraft::craft::DocraftParsedElement;
 
@@ -165,5 +182,7 @@ namespace docraft::loom::craft {
 
         std::shared_ptr<docraft::templating::DocraftTemplateEngine> template_engine_;
         std::optional<std::string> default_font_family_;
+        std::optional<std::filesystem::path> base_directory_;
+        bool verify_image_files_ = false;
     };
 } // namespace docraft::loom::craft

@@ -21,6 +21,7 @@
 #include <cstddef>
 #include <filesystem>
 #include <optional>
+#include <string>
 
 namespace docraft::utils {
     /**
@@ -60,5 +61,20 @@ namespace docraft::utils {
          * @param path File to remove.
          */
         static void remove_file(const std::filesystem::path& path);
+
+        /**
+         * @brief Resolves a resource `src` (image/font path from a document) against an
+         * optional base directory.
+         *
+         * Absolute paths, and any path when `base_directory` is empty/unset, are returned
+         * unchanged (relative ones then resolve against the process working directory when
+         * opened). A relative path with a base directory becomes `base_directory / src`.
+         *
+         * @param src Path as written in the document.
+         * @param base_directory Directory relative paths are resolved against.
+         * @return The resolved path.
+         */
+        static std::filesystem::path resolve_against(const std::string& src,
+                                                     const std::optional<std::filesystem::path>& base_directory);
     };
 }

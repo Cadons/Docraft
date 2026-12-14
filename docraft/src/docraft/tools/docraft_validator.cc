@@ -208,6 +208,9 @@ namespace docraft::tools {
             engine->set_strict(strict);
             parser.set_template_engine(engine);
         }
+        // Relative image/font paths resolve against the .craft file's directory (same as
+        // load_from_file()); the parser reports missing files with the resolved path.
+        parser.set_base_directory(craft_file.parent_path());
         try
         {
             parser.parse(*craft_text);
