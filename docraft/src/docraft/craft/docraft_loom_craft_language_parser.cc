@@ -32,6 +32,32 @@
 
 namespace docraft::craft {
     namespace {
+        // <NewPage/> is only honoured as a direct child of <Body> (<Foreach> is transparent: it
+        // expands in place). Anywhere else pagination never sees it, so reject it instead of
+        // letting it silently do nothing. `container` is the nearest non-<Foreach> ancestor.
+        void validate_new_page_placement(const DocraftParsedElement& element, const std::string& container)
+        {
+            for (const auto& child : element.children)
+            {
+                if (!child)
+                {
+                    continue;
+                }
+                if (child->tag_name == std::string{elements::kNewPage})
+                {
+                    if (container != std::string{section::kBody})
+                    {
+                        throw docraft::exception::InvalidInputException(
+                            fmt::format("<{0}/> is only allowed directly inside <{1}> (found inside <{2}>)",
+                                        elements::kNewPage, section::kBody, container));
+                    }
+                    continue;
+                }
+                const bool transparent = child->tag_name == std::string{elements::templating::kForeach};
+                validate_new_page_placement(*child, transparent ? container : child->tag_name);
+            }
+        }
+
         loom::DocraftLoomPdfCreator::Margins to_margins(const parser::ParsedSectionData& data)
         {
             loom::DocraftLoomPdfCreator::Margins margins;
@@ -354,16 +380,19 @@ namespace docraft::craft {
             if (tag == std::string{section::kHeader})
             {
                 header_element = craft_parser.parse_node(child);
+                validate_new_page_placement(*header_element, std::string{section::kHeader});
                 seen_tags.at(section::kHeader) = true;
             }
             else if (tag == std::string{section::kBody})
             {
                 body_element = craft_parser.parse_node(child);
+                validate_new_page_placement(*body_element, std::string{section::kBody});
                 seen_tags.at(section::kBody) = true;
             }
             else if (tag == std::string{section::kFooter})
             {
                 footer_element = craft_parser.parse_node(child);
+                validate_new_page_placement(*footer_element, std::string{section::kFooter});
                 seen_tags.at(section::kFooter) = true;
             }
             else if (tag == std::string{elements::kSettings})
