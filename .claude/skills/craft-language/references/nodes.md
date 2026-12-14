@@ -29,6 +29,10 @@ explicitly recomputes this derived margin; an explicit `margin`/`margin_*` attri
 <Text font_name="OpenSans" style="bold" alignment="justified" underline="true">Body copy.</Text>
 ```
 
+Newlines in the text are hard line breaks and blank lines are preserved as empty lines (one
+line-height gap); leading/trailing whitespace is trimmed and runs of spaces collapse. See
+`gotchas.md` #11.
+
 ## `<PageNumber />`
 
 Subclass of Text — same attribute set (`font_size`, `font_name`, `color`, `style`, `alignment`,
