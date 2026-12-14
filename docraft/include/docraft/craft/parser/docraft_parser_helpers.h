@@ -113,6 +113,40 @@ namespace docraft::craft::parser::detail {
     ParsedLineStyle parse_line_style(const std::string& style_str);
 
     /**
+     * @brief Range constraint applied by the numeric attribute helpers.
+     */
+    enum class NumberConstraint {
+        kAny,         ///< No range restriction (finite numbers only).
+        kNonNegative, ///< Value must be >= 0.
+        kPositive     ///< Value must be > 0.
+    };
+
+    /**
+     * @brief Strictly parses a float attribute of `node`. The whole value (optionally
+     * surrounded by whitespace) must be a finite decimal number; "abc", "10px", "nan"
+     * and an unresolved `${...}` are all errors rather than silently becoming 0.
+     * The attribute must be present (callers test for presence first).
+     * @throws docraft::exception::InvalidInputException naming the attribute and tag.
+     */
+    float parse_float_attribute(const pugi::xml_node& node, std::string_view name,
+                                NumberConstraint constraint = NumberConstraint::kAny);
+
+    /**
+     * @brief Strictly parses an integer attribute of `node`; same rules as
+     * `parse_float_attribute` but the value must be an integer.
+     * @throws docraft::exception::InvalidInputException naming the attribute and tag.
+     */
+    int parse_int_attribute(const pugi::xml_node& node, std::string_view name,
+                            NumberConstraint constraint = NumberConstraint::kAny);
+
+    /**
+     * @brief Strictly parses a boolean attribute of `node`: only "true"/"false"
+     * (or "1"/"0") are accepted.
+     * @throws docraft::exception::InvalidInputException naming the attribute and tag.
+     */
+    bool parse_bool_attribute(const pugi::xml_node& node, std::string_view name);
+
+    /**
      * @brief Trims leading/trailing whitespace (space, tab, newline, CR, form feed,
      * vertical tab) from a string.
      * @param text The string to trim.

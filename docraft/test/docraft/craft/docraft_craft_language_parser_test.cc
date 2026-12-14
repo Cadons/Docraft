@@ -405,3 +405,76 @@ TEST(DocraftCraftLanguageParserTest, TableTitlesAcceptOnlyTheirOwnAttributes)
 </Table>)XML";
     EXPECT_THROW(parse_craft(unknown), docraft::exception::InvalidInputException);
 }
+
+// ── Numeric / boolean attributes are parsed strictly ──────────────────────────
+
+namespace {
+    std::string parse_error_message(const char* xml)
+    {
+        try
+        {
+            parse_craft(xml);
+        }
+        catch (const docraft::exception::InvalidInputException& e)
+        {
+            return e.what();
+        }
+        return {};
+    }
+} // namespace
+
+TEST(DocraftCraftLanguageParserTest, GarbageNumberIsRejectedWithAttributeAndTag)
+{
+    const std::string msg = parse_error_message(R"XML(<Rectangle width="abc"/>)XML");
+    EXPECT_NE(msg.find("Attribute 'width' on <Rectangle> must be a number, got 'abc'"), std::string::npos) << msg;
+}
+
+TEST(DocraftCraftLanguageParserTest, NumberWithUnitSuffixIsRejected)
+{
+    EXPECT_THROW(parse_craft(R"XML(<Rectangle height="10px"/>)XML"), docraft::exception::InvalidInputException);
+    EXPECT_THROW(parse_craft(R"XML(<Rectangle height="nan"/>)XML"), docraft::exception::InvalidInputException);
+    EXPECT_THROW(parse_craft(R"XML(<Rectangle height="1e999"/>)XML"), docraft::exception::InvalidInputException);
+    EXPECT_NO_THROW(parse_craft(R"XML(<Rectangle width=" 12.5 " x="-3" z_index="-1"/>)XML"));
+}
+
+TEST(DocraftCraftLanguageParserTest, NegativePaddingAndBorderWidthAreRejected)
+{
+    EXPECT_THROW(parse_craft(R"XML(<Rectangle padding="-20"/>)XML"), docraft::exception::InvalidInputException);
+    EXPECT_THROW(parse_craft(R"XML(<Rectangle border_width="-1"/>)XML"), docraft::exception::InvalidInputException);
+}
+
+// Negative margins are a documented feature (CSS-style collapsing pulls siblings together).
+TEST(DocraftCraftLanguageParserTest, NegativeMarginsAreAccepted)
+{
+    EXPECT_NO_THROW(parse_craft(R"XML(<Rectangle margin="-4"/>)XML"));
+    EXPECT_NO_THROW(parse_craft(R"XML(<Rectangle margin_top="-1" margin_bottom="-2.5"/>)XML"));
+    EXPECT_THROW(parse_craft(R"XML(<Rectangle margin_top="-1px"/>)XML"), docraft::exception::InvalidInputException);
+}
+
+TEST(DocraftCraftLanguageParserTest, ZeroOrInvalidFontSizeIsRejected)
+{
+    EXPECT_THROW(parse_craft(R"XML(<Text font_size="0">hi</Text>)XML"), docraft::exception::InvalidInputException);
+    EXPECT_THROW(parse_craft(R"XML(<Text font_size="big">hi</Text>)XML"), docraft::exception::InvalidInputException);
+    EXPECT_NO_THROW(parse_craft(R"XML(<Text font_size="12">hi</Text>)XML"));
+}
+
+TEST(DocraftCraftLanguageParserTest, InvalidBooleanIsRejected)
+{
+    EXPECT_THROW(parse_craft(R"XML(<Rectangle visible="yes"/>)XML"), docraft::exception::InvalidInputException);
+    EXPECT_THROW(parse_craft(R"XML(<Text underline="TRUE">x</Text>)XML"), docraft::exception::InvalidInputException);
+    EXPECT_NO_THROW(parse_craft(R"XML(<Rectangle visible="false"/>)XML"));
+    EXPECT_NO_THROW(parse_craft(R"XML(<Rectangle visible="0"/>)XML"));
+}
+
+TEST(DocraftCraftLanguageParserTest, TemplateInNumericAttributeSaysItIsNotSupported)
+{
+    const std::string msg = parse_error_message(R"XML(<Rectangle width="${w}"/>)XML");
+    EXPECT_NE(msg.find("Attribute 'width' on <Rectangle> does not support templating"), std::string::npos) << msg;
+    EXPECT_THROW(parse_craft(R"XML(<Rectangle visible="${show}"/>)XML"), docraft::exception::InvalidInputException);
+}
+
+TEST(DocraftCraftLanguageParserTest, TemplatedColorAttributeStillParses)
+{
+    EXPECT_NO_THROW(parse_craft(R"XML(<Rectangle background_color="${c}" width="10"/>)XML"));
+    EXPECT_NO_THROW(parse_craft(R"XML(<Text color="${c}">${t}</Text>)XML"));
+}

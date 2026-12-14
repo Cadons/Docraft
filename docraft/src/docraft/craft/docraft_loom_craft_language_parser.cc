@@ -26,6 +26,7 @@
 #include "docraft/craft/docraft_craft_language_parser.h"
 #include "docraft/craft/docraft_craft_language_tokens.h"
 #include "docraft/craft/parser/docraft_craft_enum_parsers.h"
+#include "docraft/craft/parser/docraft_parser_helpers.h"
 #include "docraft/craft/parser/docraft_section_parsers.h"
 #include "docraft/exception/docraft_exceptions.h"
 #include "docraft/loom/craft/docraft_loom_tree_builder.h"
@@ -77,9 +78,9 @@ namespace docraft::craft {
             const auto footer_attr =
                 ratios_node.attribute(elements::settings::section_ratios::attribute::kFooterRatio.data());
 
-            const float header_ratio = header_attr ? header_attr.as_float() : creator.header_ratio();
-            const float body_ratio = body_attr ? body_attr.as_float() : creator.body_ratio();
-            const float footer_ratio = footer_attr ? footer_attr.as_float() : creator.footer_ratio();
+            const float header_ratio = header_attr ? parser::detail::parse_float_attribute(ratios_node, elements::settings::section_ratios::attribute::kHeaderRatio) : creator.header_ratio();
+            const float body_ratio = body_attr ? parser::detail::parse_float_attribute(ratios_node, elements::settings::section_ratios::attribute::kBodyRatio) : creator.body_ratio();
+            const float footer_ratio = footer_attr ? parser::detail::parse_float_attribute(ratios_node, elements::settings::section_ratios::attribute::kFooterRatio) : creator.footer_ratio();
             if (header_ratio < 0.0F || body_ratio < 0.0F || footer_ratio < 0.0F)
             {
                 throw docraft::exception::InvalidInputException("Section ratios must be non-negative");

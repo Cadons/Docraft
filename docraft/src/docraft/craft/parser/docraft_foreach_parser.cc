@@ -17,6 +17,7 @@
 #include "docraft/craft/parser/docraft_foreach_parser.h"
 
 #include "docraft/craft/docraft_craft_language_tokens.h"
+#include "docraft/craft/parser/docraft_parser_helpers.h"
 #include "docraft/exception/docraft_exceptions.h"
 
 namespace docraft::craft::parser {
@@ -47,7 +48,7 @@ namespace docraft::craft::parser {
         }
         else
         {
-            const int n = n_attr.as_int();
+            const int n = detail::parse_int_attribute(craft_language_source, elements::templating::foreach::attribute::kN);
             if (n < 0)
             {
                 throw docraft::exception::InvalidInputException(

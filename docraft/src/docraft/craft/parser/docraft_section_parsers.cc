@@ -35,26 +35,25 @@ namespace docraft::craft::parser {
         {
             data.border_color = detail::get_color_attribute_raw(border_color_attr);
         }
-        if (auto border_width_attr = craft_language_source.attribute(
-            elements::rectangle::attribute::kBorderWidth.data()))
+        if (auto border_width_attr = craft_language_source.attribute(elements::rectangle::attribute::kBorderWidth.data()))
         {
-            data.border_width = border_width_attr.as_float();
+            data.border_width = detail::parse_float_attribute(craft_language_source, elements::rectangle::attribute::kBorderWidth, detail::NumberConstraint::kNonNegative);
         }
         if (auto margin_top_attr = craft_language_source.attribute(section::attribute::kMarginTop.data()))
         {
-            data.margin_top = margin_top_attr.as_float();
+            data.margin_top = detail::parse_float_attribute(craft_language_source, section::attribute::kMarginTop, detail::NumberConstraint::kNonNegative);
         }
         if (auto margin_bottom_attr = craft_language_source.attribute(section::attribute::kMarginBottom.data()))
         {
-            data.margin_bottom = margin_bottom_attr.as_float();
+            data.margin_bottom = detail::parse_float_attribute(craft_language_source, section::attribute::kMarginBottom, detail::NumberConstraint::kNonNegative);
         }
         if (auto margin_left_attr = craft_language_source.attribute(section::attribute::kMarginLeft.data()))
         {
-            data.margin_left = margin_left_attr.as_float();
+            data.margin_left = detail::parse_float_attribute(craft_language_source, section::attribute::kMarginLeft, detail::NumberConstraint::kNonNegative);
         }
         if (auto margin_right_attr = craft_language_source.attribute(section::attribute::kMarginRight.data()))
         {
-            data.margin_right = margin_right_attr.as_float();
+            data.margin_right = detail::parse_float_attribute(craft_language_source, section::attribute::kMarginRight, detail::NumberConstraint::kNonNegative);
         }
         return data;
     }
