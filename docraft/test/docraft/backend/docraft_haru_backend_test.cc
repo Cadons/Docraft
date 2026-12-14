@@ -327,12 +327,6 @@ std::size_t count_image_objects(const std::filesystem::path& pdf_path) {
 
 class DocraftHaruImageCacheTest : public ::testing::Test {
 protected:
-    void SetUp() override {
-        if (!std::filesystem::exists(std::filesystem::temp_directory_path())) {
-            GTEST_SKIP() << "Temporary directory does not exist, cannot test file output";
-        }
-    }
-
     // Draws on several pages through `draw`, saves, and returns the image object count.
     template<typename DrawFn>
     std::size_t render(DrawFn&& draw, int pages = 5) {
