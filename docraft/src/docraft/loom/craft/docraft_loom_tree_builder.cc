@@ -17,6 +17,7 @@
 #include "docraft/loom/craft/docraft_loom_tree_builder.h"
 
 #include <any>
+#include <mutex>
 
 #include <nlohmann/json.hpp>
 
@@ -37,8 +38,15 @@ namespace docraft::loom::craft {
                                ? std::move(template_engine)
                                : std::make_shared<docraft::templating::DocraftTemplateEngine>())
     {
-        charts::register_builtin_chart_styles();
-        register_builtin_tag_handlers();
+        // The tag-handler and chart-style registries are process-wide. Populate them exactly
+        // once: re-registering on every construction replaced live handlers while another
+        // thread's builder could still be using them (double free / use-after-free when
+        // documents are built concurrently). The built-ins are stateless, so sharing is safe.
+        static std::once_flag builtins_registered;
+        std::call_once(builtins_registered, [] {
+            charts::register_builtin_chart_styles();
+            register_builtin_tag_handlers();
+        });
     }
 
     void DocraftLoomTreeBuilder::set_default_font_family(const std::string& font_family)
