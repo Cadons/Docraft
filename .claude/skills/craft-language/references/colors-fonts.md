@@ -53,7 +53,10 @@ attribute-pair form is the intended usage.)
 
 ### Custom fonts
 
-Register in `<Settings>` (see `document-structure.md`), then reference by family name:
+Register in `<Settings>` (see `document-structure.md`), then reference by family name. A relative
+`src` resolves against the `.craft` file's directory (via `load_from_file`/`docraft_tool`), not the
+CWD; absolute paths are unchanged; a missing file is a parse/validation error
+(`Font file not found: <resolved path> (src="...")`):
 
 ```xml
 <Settings>

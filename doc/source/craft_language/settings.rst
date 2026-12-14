@@ -87,7 +87,11 @@ variant files:
 - ``<FontItalic>`` — italic style
 - ``<FontBoldItalic>`` — bold italic
 
-Each variant requires a ``src`` attribute pointing to a ``.ttf`` file.
+Each variant requires a ``src`` attribute pointing to a ``.ttf`` file. A relative ``src`` is
+resolved against the directory of the ``.craft`` file (when loaded from a file), not the working
+directory; absolute paths are used unchanged (see :ref:`image-path-resolution` for the same rule
+applied to images, including ``parse()``/``set_base_directory()``). A missing file is reported as
+``Font file not found: <resolved path> (src="<as written>")``.
 
 .. _builtin-fonts:
 

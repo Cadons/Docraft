@@ -11,7 +11,9 @@
 
 #include "docraft/craft/docraft_loom_craft_language_parser.h"
 #include "docraft/exception/docraft_exceptions.h"
+#include "docraft/loom/nodes/docraft_loom_image.h"
 #include "docraft/loom/nodes/docraft_loom_text.h"
+#include "docraft/templating/docraft_template_engine.h"
 #include "docraft/loom/nodes/docraft_loom_vstack.h"
 #include "docraft/templating/docraft_template_engine.h"
 #include "docraft/utils/docraft_font_registry.h"
@@ -718,5 +720,136 @@ TEST(DocraftLoomCraftLanguageParserTest, ConcurrentCreatorsHaveIndependentFontAl
   {
     EXPECT_GT(std::filesystem::file_size(out), 0U);
     std::filesystem::remove(out);
+  }
+}
+
+namespace {
+  // Temp project dir holding a .craft plus sibling assets, removed on destruction.
+  struct TempProject {
+    std::filesystem::path dir;
+    TempProject() {
+      dir = docraft::test::utils::make_unique_temp_path("_proj");
+      std::filesystem::remove(dir);
+      std::filesystem::create_directories(dir);
+    }
+    ~TempProject() {
+      std::error_code ec;
+      std::filesystem::remove_all(dir, ec);
+    }
+    void write(const std::string& name, const std::string& content) const {
+      std::ofstream(dir / name, std::ios::binary) << content;
+    }
+  };
+
+  const char* kRelativeDoc = R"XML(
+<Document>
+  <Settings><Fonts><Font name="Brand"><FontNormal src="Custom.ttf"/></Font></Fonts></Settings>
+  <Body>
+    <Image src="logo.png" width="50" height="50" />
+    <Text font_name="Brand">x</Text>
+  </Body>
+</Document>)XML";
+
+  std::shared_ptr<docraft::loom::nodes::DocraftLoomImage> first_image(
+      const std::shared_ptr<docraft::loom::DocraftLoomPdfCreator>& creator) {
+    const auto root = std::dynamic_pointer_cast<docraft::loom::nodes::DocraftLoomNode>(creator->root_node());
+    for (int i = 0; root && i < root->children_count(); ++i) {
+      if (auto image = std::dynamic_pointer_cast<docraft::loom::nodes::DocraftLoomImage>(root->edit_child(i))) {
+        return image;
+      }
+    }
+    return nullptr;
+  }
+} // namespace
+
+TEST(DocraftLoomCraftLanguageParserTest, RelativeImageAndFontResolveAgainstCraftFileDirectory)
+{
+  const TempProject project;
+  project.write("logo.png", "not-really-a-png");
+  std::filesystem::copy_file(std::filesystem::path(DOCRAFT_TEST_FONTS_DIR) / "OpenSans" / "OpenSans.ttf",
+                             project.dir / "Custom.ttf");
+  project.write("rel.craft", kRelativeDoc);
+
+  // CWD is wherever the test runs from, not the project dir.
+  docraft::craft::DocraftLoomCraftLanguageParser parser;
+  ASSERT_NO_THROW(parser.load_from_file(project.dir / "rel.craft"));
+  const auto image = first_image(parser.edit_creator());
+  ASSERT_TRUE(image);
+  EXPECT_EQ(std::filesystem::path(image->path()), (project.dir / "logo.png").lexically_normal());
+}
+
+TEST(DocraftLoomCraftLanguageParserTest, AbsoluteImagePathIsLeftUntouched)
+{
+  const TempProject project;
+  project.write("logo.png", "x");
+  const auto absolute = (project.dir / "logo.png").string();
+  const std::string xml = "<Document><Body><Image src=\"" + absolute + "\" width=\"5\" height=\"5\"/></Body></Document>";
+  project.write("abs.craft", xml);
+
+  docraft::craft::DocraftLoomCraftLanguageParser parser;
+  parser.set_base_directory(std::filesystem::temp_directory_path() / "elsewhere");
+  ASSERT_NO_THROW(parser.load_from_file(project.dir / "abs.craft"));
+  EXPECT_EQ(first_image(parser.edit_creator())->path(), absolute);
+}
+
+TEST(DocraftLoomCraftLanguageParserTest, ParseStringUsesExplicitBaseDirectory)
+{
+  const TempProject project;
+  project.write("logo.png", "x");
+  const std::string xml = "<Document><Body><Image src=\"logo.png\" width=\"5\" height=\"5\"/></Body></Document>";
+
+  docraft::craft::DocraftLoomCraftLanguageParser parser;
+  parser.set_base_directory(project.dir);
+  ASSERT_NO_THROW(parser.parse(xml));
+  EXPECT_EQ(std::filesystem::path(first_image(parser.edit_creator())->path()),
+            (project.dir / "logo.png").lexically_normal());
+}
+
+TEST(DocraftLoomCraftLanguageParserTest, TemplatedImageSrcIsResolvedBeforePathResolution)
+{
+  const TempProject project;
+  project.write("logo.png", "x");
+  project.write("t.craft", "<Document><Body><Image src=\"${logo}\" width=\"5\" height=\"5\"/></Body></Document>");
+
+  auto engine = std::make_shared<docraft::templating::DocraftTemplateEngine>();
+  engine->add_template_variable("logo", "logo.png");
+  docraft::craft::DocraftLoomCraftLanguageParser parser;
+  parser.set_template_engine(engine);
+  ASSERT_NO_THROW(parser.load_from_file(project.dir / "t.craft"));
+  EXPECT_EQ(std::filesystem::path(first_image(parser.edit_creator())->path()),
+            (project.dir / "logo.png").lexically_normal());
+}
+
+TEST(DocraftLoomCraftLanguageParserTest, MissingImageReportsResolvedPath)
+{
+  const TempProject project;
+  project.write("m.craft", "<Document><Body><Image src=\"nope.png\" width=\"5\" height=\"5\"/></Body></Document>");
+
+  docraft::craft::DocraftLoomCraftLanguageParser parser;
+  try {
+    parser.load_from_file(project.dir / "m.craft");
+    FAIL() << "expected InvalidInputException";
+  } catch (const docraft::exception::InvalidInputException& ex) {
+    const std::string message = ex.what();
+    EXPECT_NE(message.find("Image file not found"), std::string::npos) << message;
+    EXPECT_NE(message.find((project.dir / "nope.png").string()), std::string::npos) << message;
+    EXPECT_NE(message.find("src=\"nope.png\""), std::string::npos) << message;
+  }
+}
+
+TEST(DocraftLoomCraftLanguageParserTest, MissingFontReportsResolvedPath)
+{
+  const TempProject project;
+  project.write("logo.png", "x");
+  project.write("f.craft", kRelativeDoc);
+
+  docraft::craft::DocraftLoomCraftLanguageParser parser;
+  try {
+    parser.load_from_file(project.dir / "f.craft");
+    FAIL() << "expected InvalidInputException";
+  } catch (const docraft::exception::InvalidInputException& ex) {
+    const std::string message = ex.what();
+    EXPECT_NE(message.find("Font file not found"), std::string::npos) << message;
+    EXPECT_NE(message.find((project.dir / "Custom.ttf").string()), std::string::npos) << message;
   }
 }

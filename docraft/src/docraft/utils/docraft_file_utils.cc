@@ -108,4 +108,16 @@ namespace docraft::utils {
             std::filesystem::remove(parent, ec);
         }
     }
+
+    std::filesystem::path DocraftFileUtils::resolve_against(
+        const std::string& src, const std::optional<std::filesystem::path>& base_directory)
+    {
+        const std::filesystem::path src_path(src);
+        if (!base_directory || base_directory->empty() || src_path.is_absolute() || src_path.has_root_name() ||
+            src_path.has_root_directory())
+        {
+            return src_path;
+        }
+        return (*base_directory / src_path).lexically_normal();
+    }
 }

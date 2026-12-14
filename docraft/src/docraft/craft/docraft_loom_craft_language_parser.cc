@@ -17,6 +17,7 @@
 #include "docraft/craft/docraft_loom_craft_language_parser.h"
 
 #include <any>
+#include <filesystem>
 #include <optional>
 #include <string>
 
@@ -30,6 +31,7 @@
 #include "docraft/craft/parser/docraft_section_parsers.h"
 #include "docraft/exception/docraft_exceptions.h"
 #include "docraft/loom/craft/docraft_loom_tree_builder.h"
+#include "docraft/utils/docraft_file_utils.h"
 
 namespace docraft::craft {
     namespace {
@@ -94,7 +96,8 @@ namespace docraft::craft {
 
         // Returns the `src` of a `<Font>`'s variant child (FontNormal/FontBold/
         // FontItalic/FontBoldItalic), or nullopt if that variant isn't present.
-        std::optional<std::string> font_variant_src(const pugi::xml_node& font_node, const std::string& variant_tag)
+        std::optional<std::string> font_variant_src(const pugi::xml_node& font_node, const std::string& variant_tag,
+                                                    const std::optional<std::filesystem::path>& base_directory)
         {
             const auto variant_node = font_node.child(variant_tag.c_str());
             if (!variant_node)
@@ -109,10 +112,19 @@ namespace docraft::craft {
                     "<" + variant_tag + "> requires a '" +
                     std::string{elements::settings::fonts::font_type::attribute::kSrc} + "' attribute");
             }
-            return std::string{src_attr.as_string()};
+            const std::string src = src_attr.as_string();
+            const auto resolved = docraft::utils::DocraftFileUtils::resolve_against(src, base_directory);
+            std::error_code ec;
+            if (!std::filesystem::is_regular_file(resolved, ec))
+            {
+                throw docraft::exception::InvalidInputException(
+                    "Font file not found: " + resolved.string() + " (src=\"" + src + "\")");
+            }
+            return resolved.string();
         }
 
-        void apply_fonts(const pugi::xml_node& fonts_node, loom::DocraftLoomPdfCreator& creator)
+        void apply_fonts(const pugi::xml_node& fonts_node, loom::DocraftLoomPdfCreator& creator,
+                         const std::optional<std::filesystem::path>& base_directory)
         {
             for (const pugi::xml_node font_node : fonts_node.children())
             {
@@ -131,15 +143,15 @@ namespace docraft::craft {
 
                 const auto normal_src = font_variant_src(font_node, std::string{
                                                              elements::settings::fonts::font_type::kFontNormal
-                                                         });
+                                                         }, base_directory);
                 const auto bold_src = font_variant_src(font_node, std::string{
                                                            elements::settings::fonts::font_type::kFontBold
-                                                       });
+                                                       }, base_directory);
                 const auto italic_src = font_variant_src(font_node, std::string{
                                                              elements::settings::fonts::font_type::kFontItalic
-                                                         });
+                                                         }, base_directory);
                 const auto bold_italic_src = font_variant_src(
-                    font_node, std::string{elements::settings::fonts::font_type::kFontBoldItalic});
+                    font_node, std::string{elements::settings::fonts::font_type::kFontBoldItalic}, base_directory);
                 if (!normal_src && !bold_src && !italic_src && !bold_italic_src)
                 {
                     throw docraft::exception::InvalidInputException(
@@ -246,7 +258,8 @@ namespace docraft::craft {
 
         // Applies a <Settings> element's <Page>/<SectionRatios>/<Fonts> children (if
         // present) to the creator.
-        void apply_settings(const pugi::xml_node& settings_node, loom::DocraftLoomPdfCreator& creator)
+        void apply_settings(const pugi::xml_node& settings_node, loom::DocraftLoomPdfCreator& creator,
+                            const std::optional<std::filesystem::path>& base_directory)
         {
             if (settings_node.first_attribute())
             {
@@ -287,7 +300,7 @@ namespace docraft::craft {
                         throw docraft::exception::InvalidInputException("<Fonts> may only appear once in <Settings>");
                     }
                     seen_fonts = true;
-                    apply_fonts(child, creator);
+                    apply_fonts(child, creator, base_directory);
                 }
                 else
                 {
@@ -306,6 +319,7 @@ namespace docraft::craft {
             throw docraft::exception::DataFormatException(
                 "Error parsing .craft content: " + std::string(result.description()));
         }
+        base_directory_ = explicit_base_directory_;
         build_from_document(doc.first_child());
     }
 
@@ -318,12 +332,29 @@ namespace docraft::craft {
             throw docraft::exception::DataFormatException(
                 "Error loading .craft file: " + std::string(result.description()));
         }
+        if (explicit_base_directory_)
+        {
+            base_directory_ = explicit_base_directory_;
+        }
+        else
+        {
+            std::error_code ec;
+            auto absolute_path = std::filesystem::absolute(path, ec);
+            base_directory_ = (ec ? path : absolute_path).parent_path();
+        }
         build_from_document(doc.first_child());
     }
 
     std::shared_ptr<loom::DocraftLoomPdfCreator> DocraftLoomCraftLanguageParser::edit_creator()
     {
         return creator_;
+    }
+
+    void DocraftLoomCraftLanguageParser::set_base_directory(const std::filesystem::path& base_directory)
+    {
+        std::error_code ec;
+        auto absolute_path = std::filesystem::absolute(base_directory, ec);
+        explicit_base_directory_ = ec ? base_directory : absolute_path;
     }
 
     void DocraftLoomCraftLanguageParser::set_template_engine(
@@ -342,6 +373,11 @@ namespace docraft::craft {
 
         DocraftCraftLanguageParser craft_parser;
         loom::craft::DocraftLoomTreeBuilder tree_builder(template_engine_);
+        tree_builder.set_verify_image_files(true);
+        if (base_directory_)
+        {
+            tree_builder.set_base_directory(*base_directory_);
+        }
 
         std::shared_ptr<DocraftParsedElement> header_element;
         std::shared_ptr<DocraftParsedElement> body_element;
@@ -436,7 +472,7 @@ namespace docraft::craft {
 
         if (settings_node)
         {
-            apply_settings(settings_node, *creator_);
+            apply_settings(settings_node, *creator_, base_directory_);
         }
         if (metadata_node)
         {
