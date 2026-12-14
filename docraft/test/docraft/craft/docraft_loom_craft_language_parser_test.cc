@@ -1,5 +1,10 @@
 #include <string>
+#include <array>
 #include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <string>
+#include <thread>
 
 #include <gtest/gtest.h>
 
@@ -7,7 +12,6 @@
 #include "docraft/exception/docraft_exceptions.h"
 #include "docraft/loom/nodes/docraft_loom_text.h"
 #include "docraft/loom/nodes/docraft_loom_vstack.h"
-#include "docraft/utils/docraft_font_registry.h"
 #include "docraft/utils/docraft_test_temp_file.h"
 #include "docraft/utils/docraft_loom_layout_box_test_access.h"
 
@@ -312,9 +316,10 @@ TEST(DocraftLoomCraftLanguageParserTest, ParsesAndRendersWithBundledFontFamily)
   const auto creator = parser.edit_creator();
   ASSERT_TRUE(creator);
 
-  auto& registry = docraft::utils::DocraftFontRegistry::instance();
-  EXPECT_NE(registry.resolve_font_alias("Roboto"), "Roboto");
-  EXPECT_NE(registry.resolve_font_alias("OpenSans"), "OpenSans");
+  const auto* font_backend = creator->font_backend();
+  ASSERT_NE(font_backend, nullptr);
+  EXPECT_NE(font_backend->resolve_font_alias("Roboto"), "Roboto");
+  EXPECT_NE(font_backend->resolve_font_alias("OpenSans"), "OpenSans");
 
   EXPECT_NO_THROW(creator->create());
 
@@ -521,4 +526,104 @@ TEST(DocraftLoomCraftLanguageParserTest, NormalDocumentStillCreates)
   docraft::craft::DocraftLoomCraftLanguageParser parser;
   ASSERT_NO_THROW(parser.parse("<Document><Body><Text>a</Text></Body></Document>"));
   EXPECT_NO_THROW(parser.edit_creator()->create());
+}
+
+namespace {
+std::string brand_document_xml(bool declare_brand)
+{
+  const std::string font_path = std::string(DOCRAFT_TEST_FONTS_DIR) + "/OpenSans/OpenSans.ttf";
+  std::string xml = "<Document>";
+  if (declare_brand)
+  {
+    xml += "<Settings><Fonts><Font name=\"Brand\"><FontNormal src=\"" + font_path +
+      "\"/></Font></Fonts></Settings>";
+  }
+  xml += "<Body><Text font_name=\"Brand\">Brand text</Text></Body></Document>";
+  return xml;
+}
+
+std::string read_file(const std::filesystem::path& path)
+{
+  std::ifstream in(path, std::ios::binary);
+  return std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+}
+}  // namespace
+
+// Regression test (#111): <Font> declarations are per document and must not leak into a
+// later document rendered in the same process.
+TEST(DocraftLoomCraftLanguageParserTest, DeclaredFontAliasDoesNotLeakIntoLaterDocument)
+{
+  const auto path_a = docraft::test::utils::make_unique_temp_path(".pdf");
+  const auto path_b = docraft::test::utils::make_unique_temp_path(".pdf");
+
+  {
+    docraft::craft::DocraftLoomCraftLanguageParser parser;
+    parser.parse(brand_document_xml(true));
+    const auto creator = parser.edit_creator();
+    ASSERT_TRUE(creator);
+    EXPECT_NE(creator->font_backend()->resolve_font_alias("Brand"), "Brand");
+    creator->create();
+    creator->render(path_a);
+  }
+  {
+    docraft::craft::DocraftLoomCraftLanguageParser parser;
+    parser.parse(brand_document_xml(false));
+    const auto creator = parser.edit_creator();
+    ASSERT_TRUE(creator);
+    EXPECT_EQ(creator->font_backend()->resolve_font_alias("Brand"), "Brand");
+    // Bundled families stay available in every document.
+    EXPECT_NE(creator->font_backend()->resolve_font_alias("OpenSans"), "OpenSans");
+    creator->create();
+    creator->render(path_b);
+  }
+
+  // A embeds the declared font; B falls back to Helvetica and never embeds OpenSans.
+  EXPECT_NE(read_file(path_a).find("OpenSans"), std::string::npos);
+  EXPECT_EQ(read_file(path_b).find("OpenSans"), std::string::npos);
+  EXPECT_NE(read_file(path_b).find("Helvetica"), std::string::npos);
+
+  std::filesystem::remove(path_a);
+  std::filesystem::remove(path_b);
+}
+
+// Regression test (#111): creators built concurrently must not race on font state
+// (meaningful under TSan; under ASan it still checks both documents get their own aliases).
+TEST(DocraftLoomCraftLanguageParserTest, ConcurrentCreatorsHaveIndependentFontAliases)
+{
+  constexpr int kThreads = 2;
+  std::array<std::filesystem::path, kThreads> outputs;
+  for (auto& out : outputs)
+  {
+    out = docraft::test::utils::make_unique_temp_path(".pdf");
+  }
+  std::array<bool, kThreads> declared_ok{};
+  std::array<bool, kThreads> undeclared_ok{};
+
+  auto work = [&](int index)
+  {
+    for (int iteration = 0; iteration < 3; ++iteration)
+    {
+      const bool declare = index == 0;
+      docraft::craft::DocraftLoomCraftLanguageParser parser;
+      parser.parse(brand_document_xml(declare));
+      const auto creator = parser.edit_creator();
+      const bool resolved = creator->font_backend()->resolve_font_alias("Brand") != "Brand";
+      (declare ? declared_ok : undeclared_ok)[static_cast<std::size_t>(index)] = (resolved == declare);
+      creator->create();
+      creator->render(outputs[static_cast<std::size_t>(index)]);
+    }
+  };
+
+  std::thread t0(work, 0);
+  std::thread t1(work, 1);
+  t0.join();
+  t1.join();
+
+  EXPECT_TRUE(declared_ok[0]);
+  EXPECT_TRUE(undeclared_ok[1]);
+  for (const auto& out : outputs)
+  {
+    EXPECT_GT(std::filesystem::file_size(out), 0U);
+    std::filesystem::remove(out);
+  }
 }

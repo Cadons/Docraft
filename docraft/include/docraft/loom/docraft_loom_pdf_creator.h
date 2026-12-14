@@ -141,6 +141,11 @@ namespace docraft::loom {
          * @brief Returns the footer node, or nullptr if none was set.
          */
         const std::shared_ptr<nodes::DocraftLoomNode>& footer() const;
+        /**
+         * @brief Returns this document's font backend (inspection accessor): its alias table
+         * holds the bundled and `<Font>`-declared families of this document only.
+         */
+        const docraft::backend::IDocraftFontBackend* font_backend() const;
         const Margins& header_margins() const;
         const Margins& body_margins() const;
         const Margins& footer_margins() const;

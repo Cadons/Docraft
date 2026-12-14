@@ -50,7 +50,7 @@ namespace docraft::loom::nodes {
          * italic() (e.g. "Helvetica" + bold -> "Helvetica-Bold"), falling back to the
          * plain constructed name if it isn't registered with the backend.
          */
-        std::string resolved_font_name() const;
+        std::string resolved_font_name(const std::vector<std::string>& registered_fonts) const;
 
         /**
          * @brief Sets the width (in points) this text wraps to. 0 (the default) disables

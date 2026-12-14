@@ -17,6 +17,8 @@
 #pragma once
 
 #include <hpdf.h>
+#include <string>
+#include <unordered_map>
 #include <vector>
 #include <string>
 #include <unordered_map>
@@ -114,6 +116,11 @@ namespace docraft::backend::pdf {
     struct DocraftHaruSharedState {
         // PDF document owner - lifetime managed by DocraftHaruBackend
         HPDF_Doc pdf = nullptr;
+
+        // Per-document font alias table: craft-language family name (e.g. "OpenSans-Bold",
+        // or a <Font name="Brand"> declaration) -> libharu internal font name. Lives and dies
+        // with this document so aliases never leak between documents.
+        std::unordered_map<std::string, std::string> font_aliases;
 
         // Centralized page state (was scattered in DocraftHaruPageBackend)
         PageState page_state;
