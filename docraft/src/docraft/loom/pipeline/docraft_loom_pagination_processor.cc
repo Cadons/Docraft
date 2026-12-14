@@ -449,12 +449,15 @@ namespace docraft::loom::pipeline {
                     ++current_page;
                     page_bottom_y = body_top_y + body_height;
                     assign_page_index_recursive(*remainder, current_page);
+                    // Capture the key before insert(): insert() may reallocate `children`,
+                    // which would leave the `child` reference dangling.
+                    const nodes::DocraftLoomNode* const split_key = child.get();
                     children.insert(children.begin() + static_cast<std::ptrdiff_t>(i) + 1, remainder);
                     // The remainder stands in for "the rest of the table" from here on,
                     // so it inherits the original table's trailing gap -- whatever
                     // followed the table before splitting must still be separated from
                     // the remainder by that same amount.
-                    if (const auto it = original_gap_after.find(child.get()); it != original_gap_after.end())
+                    if (const auto it = original_gap_after.find(split_key); it != original_gap_after.end())
                     {
                         original_gap_after[remainder.get()] = it->second;
                     }
