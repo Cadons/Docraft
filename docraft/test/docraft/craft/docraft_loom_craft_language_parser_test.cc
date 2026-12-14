@@ -1,3 +1,4 @@
+#include <string>
 #include <filesystem>
 
 #include <gtest/gtest.h>
@@ -462,4 +463,62 @@ TEST(DocraftCraftLanguageParserTest, DuplicatedTopLevelElements)
   const char* xml = R"XML(<Document><Body></Body><Body></Body></Document>)XML";
   docraft::craft::DocraftLoomCraftLanguageParser parser;
   EXPECT_THROW(parser.parse(xml), docraft::exception::InvalidInputException);
+}
+
+namespace {
+void expect_no_room_for_body(const char* xml)
+{
+  docraft::craft::DocraftLoomCraftLanguageParser parser;
+  ASSERT_NO_THROW(parser.parse(xml));
+  const auto creator = parser.edit_creator();
+  ASSERT_TRUE(creator);
+  try
+  {
+    creator->create();
+    FAIL() << "expected LayoutConfigurationException";
+  }
+  catch (const docraft::exception::LayoutConfigurationException& ex)
+  {
+    EXPECT_NE(std::string(ex.what()).find("page height"), std::string::npos) << ex.what();
+  }
+}
+} // namespace
+
+TEST(DocraftLoomCraftLanguageParserTest, TallHeaderLeavingNoBodyRoomThrows)
+{
+  expect_no_room_for_body(R"XML(
+<Document>
+  <Settings><Page size="A4" /></Settings>
+  <Header><Rectangle height="900" background_color="red" /></Header>
+  <Body><Text>a</Text></Body>
+</Document>
+)XML");
+}
+
+TEST(DocraftLoomCraftLanguageParserTest, TallFooterLeavingNoBodyRoomThrows)
+{
+  expect_no_room_for_body(R"XML(
+<Document>
+  <Settings><Page size="A4" /></Settings>
+  <Body><Text>a</Text></Body>
+  <Footer><Rectangle height="900" background_color="red" /></Footer>
+</Document>
+)XML");
+}
+
+TEST(DocraftLoomCraftLanguageParserTest, LargeBodyMarginsLeavingNoBodyRoomThrows)
+{
+  expect_no_room_for_body(R"XML(
+<Document>
+  <Settings><Page size="A4" /></Settings>
+  <Body margin_top="500" margin_bottom="500"><Text>a</Text></Body>
+</Document>
+)XML");
+}
+
+TEST(DocraftLoomCraftLanguageParserTest, NormalDocumentStillCreates)
+{
+  docraft::craft::DocraftLoomCraftLanguageParser parser;
+  ASSERT_NO_THROW(parser.parse("<Document><Body><Text>a</Text></Body></Document>"));
+  EXPECT_NO_THROW(parser.edit_creator()->create());
 }
