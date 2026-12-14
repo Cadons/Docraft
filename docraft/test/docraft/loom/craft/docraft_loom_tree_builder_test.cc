@@ -477,6 +477,32 @@ TEST(DocraftLoomTreeBuilderTest, TableHeaderTitleHonoursFontSize)
     EXPECT_FLOAT_EQ(header_text->font_size(), 16.0F);
 }
 
+TEST(DocraftLoomTreeBuilderTest, TableHeaderTitleUsesDefaultFontFamily)
+{
+    // Regression test for issue #109: title cells ignored <Fonts default="...">.
+    const char* xml = R"XML(
+<Table>
+  <THead><HTitle>Head</HTitle></THead>
+  <TBody><Row><Cell><Text>v</Text></Cell></Row></TBody>
+</Table>
+)XML";
+
+    docraft::craft::DocraftCraftLanguageParser parser;
+    const auto element = parser.parse(xml);
+    docraft::loom::craft::DocraftLoomTreeBuilder builder;
+    builder.set_default_font_family("Roboto");
+    const auto table = std::dynamic_pointer_cast<docraft::loom::nodes::DocraftLoomTable>(builder.build(element));
+    ASSERT_TRUE(table);
+    const auto header_text =
+        std::dynamic_pointer_cast<docraft::loom::nodes::DocraftLoomText>(table->cell(0, 0)->content());
+    ASSERT_TRUE(header_text);
+    EXPECT_EQ(header_text->font_family(), "Roboto");
+    const auto body_text =
+        std::dynamic_pointer_cast<docraft::loom::nodes::DocraftLoomText>(table->cell(1, 0)->content());
+    ASSERT_TRUE(body_text);
+    EXPECT_EQ(body_text->font_family(), "Roboto");
+}
+
 TEST(DocraftLoomTreeBuilderTest, TableHeaderTitleKeepsItsDefaultFontSizeWhenUnset)
 {
     const char* xml = R"XML(

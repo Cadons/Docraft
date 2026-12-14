@@ -277,7 +277,9 @@ JSON/templated model, or it throws ("THead tag not found, it is mandatory").
 </Table>
 ```
 
-`<HTitle>`/`<VTitle>` accept: `alignment` (`left`/`right`/`center`/`justified`, default
+`<HTitle>`/`<VTitle>` take **plain text content only** (`<HTitle>Name</HTitle>`); a child element
+such as `<Text>` throws `InvalidInputException` (unlike `<Cell>`). They have no `font_name` but use
+the `<Settings><Fonts default="...">` family (bold variant by default). They accept: `alignment` (`left`/`right`/`center`/`justified`, default
 `center`), `style` (`normal`/`bold`/`italic`/`bold_italic`, default `bold`), `color`,
 `background_color` (no `border_*`), `font_size` (must be `> 0`). **`<Title>` is rejected inside a
 table header** ("Title is reserved for text headings; use HTitle in table headers").
