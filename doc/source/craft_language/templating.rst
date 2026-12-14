@@ -91,3 +91,16 @@ Color attributes can also use template expressions:
 
 The template engine resolves the color at render time from the registered
 variable value (hex string or named color).
+
+Numbers and Booleans Are Not Templated
+--------------------------------------
+
+Numeric and boolean attributes (``width``, ``height``, ``padding``, ``margin*``,
+``font_size``, ``border_width``, ``z_index``, ``visible``, ...) are validated strictly
+while the document is parsed: the whole value must be a finite number (or ``true`` /
+``false``, ``1`` / ``0`` for booleans), and range rules apply (``font_size > 0``;
+``width``, ``height``, ``padding``, ``border_width`` and ``weight`` ``>= 0``;
+``x``, ``y``, ``z_index`` and margins may be negative). Values such as ``abc``, ``10px`` or
+``yes`` are parse errors that name the attribute and the tag. A value containing
+``${...}`` on such an attribute is rejected with a message saying the attribute does not
+support templating; it is never silently treated as ``0`` / ``false``.

@@ -31,9 +31,8 @@ namespace docraft::craft::parser {
                 elements::circle::attribute::kBorderColor.data())) {
             data.border_color = detail::get_color_attribute_raw(border_color_attr);
         }
-        if (auto border_width_attr = craft_language_source.attribute(
-                elements::circle::attribute::kBorderWidth.data())) {
-            data.border_width = border_width_attr.as_float();
+        if (auto border_width_attr = craft_language_source.attribute(elements::circle::attribute::kBorderWidth.data())) {
+            data.border_width = detail::parse_float_attribute(craft_language_source, elements::circle::attribute::kBorderWidth, detail::NumberConstraint::kNonNegative);
         }
         if (auto border_style_attr = craft_language_source.attribute(
                 elements::circle::attribute::kBorderStyle.data())) {
@@ -41,23 +40,23 @@ namespace docraft::craft::parser {
         }
         if (auto radius_attr = craft_language_source.attribute(elements::circle::attribute::kRadius.data()))
         {
-            data.radius = radius_attr.as_float();
+            data.radius = detail::parse_float_attribute(craft_language_source, elements::circle::attribute::kRadius, detail::NumberConstraint::kNonNegative);
         }
         if (auto attr = craft_language_source.attribute(elements::circle::attribute::kStartX.data()))
         {
-            data.start_x = attr.as_float();
+            data.start_x = detail::parse_float_attribute(craft_language_source, elements::circle::attribute::kStartX);
         }
         if (auto attr = craft_language_source.attribute(elements::circle::attribute::kStartY.data()))
         {
-            data.start_y = attr.as_float();
+            data.start_y = detail::parse_float_attribute(craft_language_source, elements::circle::attribute::kStartY);
         }
         if (auto attr = craft_language_source.attribute(elements::circle::attribute::kFinishX.data()))
         {
-            data.finish_x = attr.as_float();
+            data.finish_x = detail::parse_float_attribute(craft_language_source, elements::circle::attribute::kFinishX);
         }
         if (auto attr = craft_language_source.attribute(elements::circle::attribute::kFinishY.data()))
         {
-            data.finish_y = attr.as_float();
+            data.finish_y = detail::parse_float_attribute(craft_language_source, elements::circle::attribute::kFinishY);
         }
         return data;
     }

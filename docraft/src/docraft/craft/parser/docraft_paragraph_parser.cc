@@ -23,20 +23,17 @@ namespace docraft::craft::parser {
     {
         ParsedParagraphData data;
         data.text = detail::trim_whitespace(craft_language_source.child_value());
-        if (auto line_spacing_attr = craft_language_source.attribute(
-            elements::paragraph::attribute::kLineSpacing.data()))
+        if (auto line_spacing_attr = craft_language_source.attribute(elements::paragraph::attribute::kLineSpacing.data()))
         {
-            data.line_spacing = line_spacing_attr.as_float();
+            data.line_spacing = detail::parse_float_attribute(craft_language_source, elements::paragraph::attribute::kLineSpacing, detail::NumberConstraint::kNonNegative);
         }
-        if (auto space_before_attr = craft_language_source.attribute(
-            elements::paragraph::attribute::kSpaceBefore.data()))
+        if (auto space_before_attr = craft_language_source.attribute(elements::paragraph::attribute::kSpaceBefore.data()))
         {
-            data.space_before = space_before_attr.as_float();
+            data.space_before = detail::parse_float_attribute(craft_language_source, elements::paragraph::attribute::kSpaceBefore, detail::NumberConstraint::kNonNegative);
         }
-        if (auto space_after_attr = craft_language_source.attribute(
-            elements::paragraph::attribute::kSpaceAfter.data()))
+        if (auto space_after_attr = craft_language_source.attribute(elements::paragraph::attribute::kSpaceAfter.data()))
         {
-            data.space_after = space_after_attr.as_float();
+            data.space_after = detail::parse_float_attribute(craft_language_source, elements::paragraph::attribute::kSpaceAfter, detail::NumberConstraint::kNonNegative);
         }
         if (auto alignment_attr = craft_language_source.attribute(elements::text::attribute::kAlignment.data()))
         {

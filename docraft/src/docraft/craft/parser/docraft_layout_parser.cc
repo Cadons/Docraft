@@ -36,7 +36,7 @@ namespace docraft::craft::parser {
         }
         if (auto spacing_attr = craft_language_source.attribute(elements::layout::attribute::kSpacing.data()))
         {
-            data.spacing = spacing_attr.as_float();
+            data.spacing = detail::parse_float_attribute(craft_language_source, elements::layout::attribute::kSpacing, detail::NumberConstraint::kNonNegative);
         }
         return data;
     }

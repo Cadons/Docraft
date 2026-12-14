@@ -33,7 +33,7 @@ namespace docraft::craft::parser {
         data.text = craft_language_source.child_value();
         data.text = detail::trim_whitespace(data.text);
         if (auto font_size_attr = craft_language_source.attribute(elements::text::attribute::kFontSize.data())) {
-            data.font_size = font_size_attr.as_float();
+            data.font_size = detail::parse_float_attribute(craft_language_source, elements::text::attribute::kFontSize, detail::NumberConstraint::kPositive);
         }
         if (auto font_name_attr = craft_language_source.attribute(elements::text::attribute::kFontName.data())) {
             data.font_name = font_name_attr.as_string();
@@ -49,11 +49,11 @@ namespace docraft::craft::parser {
         }
         if (auto underline_attr = craft_language_source.attribute(elements::text::attribute::kUnderline.data()))
         {
-            data.underline = underline_attr.as_bool();
+            data.underline = detail::parse_bool_attribute(craft_language_source, elements::text::attribute::kUnderline);
         }
         if (auto strikeout_attr = craft_language_source.attribute(elements::text::attribute::kStrikeout.data()))
         {
-            data.strikeout = strikeout_attr.as_bool();
+            data.strikeout = detail::parse_bool_attribute(craft_language_source, elements::text::attribute::kStrikeout);
         }
 
         return data;

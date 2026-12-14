@@ -53,15 +53,13 @@ namespace docraft::craft::parser {
         {
             data.border_color = detail::get_color_attribute_raw(border_color_attr);
         }
-        if (auto border_width_attr = craft_language_source.attribute(
-                elements::chart::attribute::kBorderWidth.data()))
+        if (auto border_width_attr = craft_language_source.attribute(elements::chart::attribute::kBorderWidth.data()))
         {
-            data.border_width = border_width_attr.as_float();
+            data.border_width = detail::parse_float_attribute(craft_language_source, elements::chart::attribute::kBorderWidth, detail::NumberConstraint::kNonNegative);
         }
-        if (auto show_percentage_attr = craft_language_source.attribute(
-                elements::chart::attribute::kShowPercentage.data()))
+        if (auto show_percentage_attr = craft_language_source.attribute(elements::chart::attribute::kShowPercentage.data()))
         {
-            data.show_percentage = show_percentage_attr.as_bool();
+            data.show_percentage = detail::parse_bool_attribute(craft_language_source, elements::chart::attribute::kShowPercentage);
         }
         return data;
     }

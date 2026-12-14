@@ -80,7 +80,14 @@ only control-flow primitives in Craft Language are:
 
 - `<Foreach>` — repetition bound to a JSON array or a fixed count `n`.
 - `visible` — a boolean common attribute, evaluated at build time (not `${...}`-templated
-  itself), that drops one specific element (and its subtree) entirely if `false`.
+  itself; a `${...}` value is a parse error), that drops one specific element (and its subtree) entirely if `false`.
 
 If you need conditional content, precompute it into the data you bind (e.g. only include the
 array items that should render) rather than trying to express a condition in markup.
+
+## Numeric and boolean attributes are strict, never templated
+
+Numbers (`width`, `padding`, `font_size`, `border_width`, `z_index`, ...) must be a whole finite
+number and booleans exactly `true`/`false`/`1`/`0`; `abc`, `10px`, `yes` and `${var}` are parse
+errors naming the attribute and tag. Ranges: `font_size > 0`; `width`/`height`/`padding`/
+`border_width`/`weight` >= 0; `x`/`y`/`z_index`/`margin*` may be negative.
