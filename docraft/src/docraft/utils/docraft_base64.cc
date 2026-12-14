@@ -17,6 +17,7 @@
 #include "docraft/utils/docraft_base64.h"
 
 #include <array>
+#include <cstddef>
 #include <stdexcept>
 
 #include "docraft/exception/docraft_exceptions.h"
@@ -52,33 +53,45 @@ namespace docraft::utils {
         out.reserve((input.size() * 3) / 4);//base64 encodes 3 bytes into 4 characters,
         //so the output will be at most 3/4 the size of the input (ignoring whitespace and padding)
 
-        unsigned char quartet[4] = {0, 0, 0, 0};//to hold the 4 decoded values for each base64 quartet
-        int quartet_len = 0;//number of valid base64 characters currently in the quartet
-        int padding = 0;//number of padding characters encountered in the current quartet
+        std::array<unsigned char, 4> quartet{0, 0, 0, 0};//to hold the 4 decoded values for each base64 quartet
+        std::size_t quartet_len = 0;//number of symbols (data or padding) currently in the quartet
+        std::size_t padding = 0;//number of padding characters encountered in the current quartet
+        bool finished = false;//true once a padded (final) quartet has been completed
 
-        for (char ch : input) {//process each character in the input
-            if (ch == '=' || ch == ' ' || ch == '\n' || ch == '\r' || ch == '\t') {//ignore padding and whitespace
-                if (ch == '=') {//count padding characters, but only if they are at the end of a quartet
-                    padding++;//padding can only be valid if it comes after at least 2 base64 characters in the quartet, and no more than 2 padding characters are allowed
-                    quartet[quartet_len++] = 0;//treat padding as zero value for decoding, but it will be handled specially when outputting bytes
-                }
+        for (const char ch : input) {//process each character in the input
+            if (ch == ' ' || ch == '\n' || ch == '\r' || ch == '\t') {//ignore whitespace
                 continue;
             }
-            unsigned char value = kDecodeTable[static_cast<unsigned char>(ch)];//lookup the value of the base64 character using the decode table
-            if (value == kInvalid) {//if the character is not a valid base64 character, throw an error
-                throw docraft::exception::InvalidInputException("Invalid base64 character.");
+            if (finished) {//a padded quartet is always the last one, nothing may follow it
+                throw docraft::exception::InvalidInputException("Invalid base64: data after final padding.");
             }
-            quartet[quartet_len++] = value;//add the decoded value to the quartet
-            if (quartet_len == 4) {//once we have 4 valid base64 characters (or padding), we can decode them into bytes
-                out.push_back(static_cast<unsigned char>((quartet[0] << 2) | (quartet[1] >> 4)));//the first byte is formed by taking the first 6 bits of the first character and the first 2 bits of the second character
-                if (padding < 2) {//if there is less than 2 padding characters, we can output the second byte
+            if (ch == '=') {
+                if (quartet_len < 2) {//padding is only valid in the last two positions of a quartet
+                    throw docraft::exception::InvalidInputException("Invalid base64: misplaced padding.");
+                }
+                ++padding;
+                quartet[quartet_len++] = 0;//treated as zero for decoding; the padding count drives the output
+            } else {
+                if (padding != 0) {//data symbols cannot follow padding inside a quartet
+                    throw docraft::exception::InvalidInputException("Invalid base64: data after padding.");
+                }
+                const unsigned char value = kDecodeTable[static_cast<unsigned char>(ch)];
+                if (value == kInvalid) {
+                    throw docraft::exception::InvalidInputException("Invalid base64 character.");
+                }
+                quartet[quartet_len++] = value;
+            }
+            if (quartet_len == 4) {//a full quartet is decoded into up to 3 bytes
+                out.push_back(static_cast<unsigned char>((quartet[0] << 2) | (quartet[1] >> 4)));
+                if (padding < 2) {
                     out.push_back(static_cast<unsigned char>((quartet[1] << 4) | (quartet[2] >> 2)));
                 }
-                if (padding == 0) {//if there is no padding, we can output the third byte
+                if (padding == 0) {
                     out.push_back(static_cast<unsigned char>((quartet[2] << 6) | quartet[3]));
                 }
-                quartet_len = 0;//reset quartet for the next 4 characters
-                padding = 0;//reset padding count for the next quartet
+                finished = padding != 0;
+                quartet_len = 0;
+                padding = 0;
             }
         }
 
