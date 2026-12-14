@@ -17,11 +17,16 @@
 #pragma once
 
 #include <filesystem>
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
 
 #include "docraft/docraft_lib.h"
+
+namespace docraft::loom {
+    class DocraftLoomPdfCreator;
+} // namespace docraft::loom
 
 namespace docraft::tools {
     /**
@@ -48,6 +53,13 @@ namespace docraft::tools {
     struct DOCRAFT_LIB DocraftValidationResult
     {
         std::vector<DocraftValidationIssue> issues;
+
+        /**
+         * @brief The document built while validating, set when the .craft file parsed
+         * successfully (null otherwise). Lets callers that go on to render reuse it
+         * instead of parsing (and logging template warnings, reading --data) twice.
+         */
+        std::shared_ptr<loom::DocraftLoomPdfCreator> creator;
 
         /** @brief True if at least one kError diagnostic is present. */
         [[nodiscard]] bool has_errors() const;
