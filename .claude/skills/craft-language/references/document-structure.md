@@ -127,6 +127,8 @@ the page rather than overflowing off it.
 
 Only these six plain-text subtags are wired into the PDF info dict:
 `DocumentTitle`, `Author`, `Creator`, `Producer`, `Subject`, `Keywords`. Other tag names
-(`CreationDate`, `ModificationDate`, `Trapped`, `GtsPdfx`, `AutoKeywords`) are legacy leftovers
-still tokenized but **silently ignored** by the loom parser — don't generate them expecting an
-effect.
+(`CreationDate`, `ModificationDate`, `Trapped`, `GtsPdfx`, `AutoKeywords`) are known but not yet
+supported: accepted and skipped, so don't generate them expecting an effect. Any **other** child
+tag of `<Metadata>` (e.g. a typo like `<Title>`) is a parse error (`Unknown element <Title> in
+<Metadata>`). Values are templated like `<Text>` content (`<Author>${author}</Author>` works;
+a missing variable is a warning, or an error under `--strict`).

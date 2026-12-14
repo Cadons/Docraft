@@ -5,6 +5,7 @@
 #include <iterator>
 #include <string>
 #include <thread>
+#include <memory>
 
 #include <gtest/gtest.h>
 
@@ -12,6 +13,8 @@
 #include "docraft/exception/docraft_exceptions.h"
 #include "docraft/loom/nodes/docraft_loom_text.h"
 #include "docraft/loom/nodes/docraft_loom_vstack.h"
+#include "docraft/templating/docraft_template_engine.h"
+#include "docraft/utils/docraft_font_registry.h"
 #include "docraft/utils/docraft_test_temp_file.h"
 #include "docraft/utils/docraft_loom_layout_box_test_access.h"
 
@@ -228,6 +231,96 @@ TEST(DocraftLoomCraftLanguageParserTest, AppliesMetadataAndRenders)
   ASSERT_TRUE(std::filesystem::exists(output_path));
   EXPECT_GT(std::filesystem::file_size(output_path), 0U);
   std::filesystem::remove(output_path);
+}
+
+namespace {
+// libharu writes info-dict strings as UTF-16BE hex (e.g. "Ann" -> 0041006E006E), so the helper
+// searches for that encoding.
+std::string utf16be_hex(const std::string& text)
+{
+  static constexpr char kDigits[] = "0123456789ABCDEF";
+  std::string out = "0000";
+  out.clear();
+  for (const char c : text)
+  {
+    const auto b = static_cast<unsigned char>(c);
+    out += "00";
+    out += kDigits[b >> 4];
+    out += kDigits[b & 0xF];
+  }
+  return out;
+}
+
+std::string render_to_string(docraft::craft::DocraftLoomCraftLanguageParser& parser)
+{
+  const auto creator = parser.edit_creator();
+  creator->create();
+  const auto output_path = docraft::test::utils::make_unique_temp_path(".pdf");
+  creator->render(output_path);
+  std::ifstream in(output_path, std::ios::binary);
+  const std::string bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+  in.close();
+  std::filesystem::remove(output_path);
+  return bytes;
+}
+
+std::string metadata_document(const std::string& metadata_body)
+{
+  return "<Document><Metadata>" + metadata_body + "</Metadata><Body><Text>x</Text></Body></Document>";
+}
+} // namespace
+
+TEST(DocraftLoomCraftLanguageParserTest, MetadataValuesAreTemplated)
+{
+  auto engine = std::make_shared<docraft::templating::DocraftTemplateEngine>();
+  engine->add_template_variable("author", "Ann");
+  engine->add_template_variable("title", "Invoice42");
+  engine->set_strict(true);
+
+  docraft::craft::DocraftLoomCraftLanguageParser parser;
+  parser.set_template_engine(engine);
+  ASSERT_NO_THROW(parser.parse(
+      metadata_document("<Author>${author}</Author><DocumentTitle>${title}</DocumentTitle>")));
+  const std::string pdf = render_to_string(parser);
+  EXPECT_NE(pdf.find(utf16be_hex("Ann")), std::string::npos);
+  EXPECT_NE(pdf.find(utf16be_hex("Invoice42")), std::string::npos);
+  EXPECT_EQ(pdf.find(utf16be_hex("${author}")), std::string::npos);
+}
+
+TEST(DocraftLoomCraftLanguageParserTest, MetadataMissingVariableThrowsInStrictMode)
+{
+  auto engine = std::make_shared<docraft::templating::DocraftTemplateEngine>();
+  engine->set_strict(true);
+
+  docraft::craft::DocraftLoomCraftLanguageParser parser;
+  parser.set_template_engine(engine);
+  EXPECT_THROW(parser.parse(metadata_document("<Author>${missing}</Author>")),
+               docraft::exception::TemplateVariableNotFoundException);
+}
+
+TEST(DocraftLoomCraftLanguageParserTest, MetadataMissingVariableIsLeftAsIsWhenNotStrict)
+{
+  docraft::craft::DocraftLoomCraftLanguageParser parser;
+  ASSERT_NO_THROW(parser.parse(metadata_document("<Author>${missing}</Author>")));
+  EXPECT_NE(render_to_string(parser).find(utf16be_hex("${missing}")), std::string::npos);
+}
+
+TEST(DocraftLoomCraftLanguageParserTest, MetadataUnknownTagThrows)
+{
+  docraft::craft::DocraftLoomCraftLanguageParser parser;
+  EXPECT_THROW(parser.parse(metadata_document("<Title>Oops</Title>")),
+               docraft::exception::InvalidInputException);
+  docraft::craft::DocraftLoomCraftLanguageParser parser2;
+  EXPECT_THROW(parser2.parse(metadata_document("<Authors>Oops</Authors>")),
+               docraft::exception::InvalidInputException);
+}
+
+TEST(DocraftLoomCraftLanguageParserTest, MetadataKnownButUnsupportedTagsAreAccepted)
+{
+  docraft::craft::DocraftLoomCraftLanguageParser parser;
+  EXPECT_NO_THROW(parser.parse(metadata_document(
+      "<CreationDate/><ModificationDate/><Trapped>True</Trapped><GtsPdfx/><AutoKeywords/>"
+      "<Author>Ann</Author>")));
 }
 
 TEST(DocraftLoomCraftLanguageParserTest, ThrowsOnInvalidPageSize)
