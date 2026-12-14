@@ -76,6 +76,10 @@ A section also accepts the common ``padding`` attribute below — unlike
 box, so a bordered ``<Header>`` doesn't render its first line of text flush
 against that border.
 
+If the header, footer and ``<Body>`` top/bottom margins together leave no vertical
+room (body height <= 0) on the page, rendering fails with an error naming the page
+height instead of producing pages with invisible content.
+
 Common Node Attributes
 ----------------------
 
