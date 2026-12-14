@@ -4,33 +4,24 @@
 
 #include "docraft/utils/docraft_font_registry.h"
 
-TEST(DocraftFontRegistryTest, ResolveFontAliasReturnsTargetWhenRegistered)
+TEST(DocraftFontRegistryTest, RegisterFontFromFileKeepsFirstEntryAndOwnsBuffer)
 {
     auto& registry = docraft::utils::DocraftFontRegistry::instance();
-    registry.register_font_alias("MyFont-Bold-Alias-Test", "InternalHaruName-Test");
-    EXPECT_EQ(registry.resolve_font_alias("MyFont-Bold-Alias-Test"), "InternalHaruName-Test");
+    const std::string path = std::string(DOCRAFT_TEST_FONTS_DIR) + "/Roboto/Roboto.ttf";
+    EXPECT_TRUE(registry.register_font("RegistryFileFont-Test", path));
+    const auto* first = registry.find_font("RegistryFileFont-Test");
+    ASSERT_NE(first, nullptr);
+    const auto* first_data = first->data;
+    // Re-registering the same name must not replace the entry (and must not leak).
+    EXPECT_TRUE(registry.register_font("RegistryFileFont-Test", path));
+    EXPECT_EQ(registry.find_font("RegistryFileFont-Test")->data, first_data);
+    EXPECT_GT(registry.find_font("RegistryFileFont-Test")->size, 0U);
 }
 
-TEST(DocraftFontRegistryTest, ResolveFontAliasPassesThroughUnknownName)
+TEST(DocraftFontRegistryTest, RegisteredFontNamesListsRawFontsOnly)
 {
     auto& registry = docraft::utils::DocraftFontRegistry::instance();
-    EXPECT_EQ(registry.resolve_font_alias("NeverRegistered-Alias-Test"), "NeverRegistered-Alias-Test");
-}
-
-TEST(DocraftFontRegistryTest, RegisteredFontNamesIncludesAliases)
-{
-    auto& registry = docraft::utils::DocraftFontRegistry::instance();
-    registry.register_font_alias("AliasListed-Test", "SomeInternalName-Test");
-    const auto names = registry.registered_font_names();
-    EXPECT_NE(std::find(names.begin(), names.end(), "AliasListed-Test"), names.end());
-}
-
-TEST(DocraftFontRegistryTest, RawFontNamesExcludesAliasOnlyNames)
-{
-    auto& registry = docraft::utils::DocraftFontRegistry::instance();
-    registry.register_font_alias("AliasOnly-Test", "SomeInternalName-Test");
-    const auto raw_names = registry.raw_font_names();
-    EXPECT_EQ(std::find(raw_names.begin(), raw_names.end(), "AliasOnly-Test"), raw_names.end());
+    EXPECT_EQ(registry.registered_font_names().size(), registry.raw_font_names().size());
 }
 
 // Regression test: fonts.h's static registrars for the bundled fonts (docraft/fonts.json)

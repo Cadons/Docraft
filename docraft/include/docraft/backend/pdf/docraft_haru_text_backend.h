@@ -20,7 +20,9 @@
 #include "docraft/backend/pdf/docraft_haru_shared_state.h"
 
 #include <memory>
+#include <string>
 #include <unordered_set>
+#include <vector>
 
 namespace docraft::backend::pdf {
     /**
@@ -98,6 +100,8 @@ namespace docraft::backend::pdf {
          * Stateless: does not modify page state.
          */
         float measure_text_ascent(const std::string& font_name, float font_size) const override;
+
+        std::vector<std::string> registered_font_names() const override;
 
     private:
         /**

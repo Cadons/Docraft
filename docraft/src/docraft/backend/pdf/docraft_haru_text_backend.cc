@@ -16,6 +16,7 @@
 
 #include "docraft/backend/pdf/docraft_haru_text_backend.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <iomanip>
@@ -25,7 +26,7 @@
 
 #include <hpdf.h>
 
-#include "docraft/utils/docraft_font_registry.h"
+#include "docraft/utils/docraft_font_resolver.h"
 #include "docraft/utils/docraft_logger.h"
 
 namespace docraft::backend::pdf {
@@ -237,8 +238,40 @@ namespace docraft::backend::pdf {
         // DocraftLoomPdfCreator::register_font() populates. Names with no registered
         // alias pass through unchanged (built-in base-14 names, or an already-internal
         // name passed directly).
-        const std::string resolved_name = docraft::utils::DocraftFontRegistry::instance().resolve_font_alias(
-            font_name);
+        const auto alias_it = state_->font_aliases.find(font_name);
+        const bool has_alias = alias_it != state_->font_aliases.end();
+        const std::string resolved_name = has_alias ? alias_it->second : font_name;
+
+        // Resolve once, up front: a name that is neither one of this document's aliases, one
+        // of libharu's internal names for a font this document loaded, nor a base-14 built-in
+        // can never be found. Probing libharu anyway prints a raw "error_no=0x102f" line per
+        // attempt, so warn once (naming the font) and fall back to the default instead.
+        bool known = has_alias;
+        if (!known)
+        {
+            const auto builtins = docraft::utils::DocraftFontResolver::builtin_font_names();
+            known = std::find(builtins.begin(), builtins.end(), font_name) != builtins.end();
+        }
+        if (!known)
+        {
+            for (const auto& entry : state_->font_aliases)
+            {
+                if (entry.second == font_name)
+                {
+                    known = true;
+                    break;
+                }
+            }
+        }
+        if (!known)
+        {
+            if (warned_unresolved_fonts_.insert(font_name).second)
+            {
+                LOG_WARNING("Font '" + font_name + "' is not a registered or built-in font; falling back to " +
+                    kDefaultFont);
+            }
+            return HPDF_GetFont(state_->pdf, kDefaultFont.c_str(), "WinAnsiEncoding");
+        }
 
         // Try UTF-8 first, but only for a name that went through the alias table --
         // that means it's a font *we* registered via DocraftLoomPdfCreator::register_font()
@@ -248,7 +281,7 @@ namespace docraft::backend::pdf {
         // which always rejects UTF-8 with HPDF_INVALID_COMBINATION_BETWEEN_FONT_AND_ENCODER
         // -- probing it would print that HPDF error to stderr on every single resolution
         // for a guaranteed failure, so go straight to WinAnsiEncoding for those instead.
-        const bool is_registered_alias = resolved_name != font_name;
+        const bool is_registered_alias = has_alias;
         static constexpr const char* kEmbeddedEncodings[] = {"UTF-8", "WinAnsiEncoding"};
         static constexpr const char* kBuiltinEncodings[] = {"WinAnsiEncoding"};
         const char* const* encodings = is_registered_alias ? kEmbeddedEncodings : kBuiltinEncodings;
@@ -271,6 +304,17 @@ namespace docraft::backend::pdf {
             LOG_WARNING("Font '" + font_name + "' could not be resolved; falling back to " + kDefaultFont);
         }
         return HPDF_GetFont(state_->pdf, kDefaultFont.c_str(), "WinAnsiEncoding");
+    }
+
+    std::vector<std::string> DocraftHaruTextBackend::registered_font_names() const
+    {
+        std::vector<std::string> names;
+        names.reserve(state_->font_aliases.size());
+        for (const auto& entry : state_->font_aliases)
+        {
+            names.push_back(entry.first);
+        }
+        return names;
     }
 
     float DocraftHaruTextBackend::measure_text_width(const std::string& text, const std::string& font_name,

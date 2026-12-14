@@ -20,6 +20,7 @@
 
 #include <cstddef>
 #include <string>
+#include <vector>
 
 namespace docraft::backend {
     /**
@@ -62,6 +63,27 @@ namespace docraft::backend {
          * @param encoder Backend encoder name.
          */
         virtual void set_font(const std::string &internal_name, float size, const char *encoder) const = 0;
+
+        /**
+         * @brief Registers a per-document alias: `alias` (a craft-language family name) maps
+         * to `target_name` (the backend internal name). Aliases belong to this backend's
+         * document only. Overwrites an existing alias with the same name. Default: no-op.
+         */
+        virtual void register_font_alias(const std::string &alias, const std::string &target_name) {
+            (void)alias;
+            (void)target_name;
+        }
+
+        /**
+         * @brief Resolves `name` through this document's alias table; returns `name`
+         * unchanged when it is not an alias. Default: identity.
+         */
+        virtual std::string resolve_font_alias(const std::string &name) const { return name; }
+
+        /**
+         * @brief Names of the aliases registered for this document. Default: empty.
+         */
+        virtual std::vector<std::string> font_alias_names() const { return {}; }
     };
 } // namespace docraft::backend
 

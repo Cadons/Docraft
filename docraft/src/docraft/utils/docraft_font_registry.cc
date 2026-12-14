@@ -37,6 +37,7 @@ namespace docraft::utils {
     bool DocraftFontRegistry::register_font(const std::string& name,
                                             const unsigned char* data,
                                             size_t size) {
+        std::lock_guard<std::mutex> lock(mutex_);
         registry_.insert({name, {data, size}});
         return true;
     }
@@ -47,13 +48,20 @@ namespace docraft::utils {
             return false;
         }
         try {
-            auto data = std::make_unique<unsigned char[]>(std::filesystem::file_size(file_path));
+            const auto size = static_cast<size_t>(std::filesystem::file_size(file_path));
+            auto data = std::make_unique<unsigned char[]>(size);
             if (std::ifstream file(file_path, std::ios::binary);
-                !file.read(reinterpret_cast<char*>(data.get()), std::filesystem::file_size(file_path))) {
+                !file.read(reinterpret_cast<char*>(data.get()), static_cast<std::streamsize>(size))) {
                 std::cerr << "Failed to read font file: " << file_path << std::endl;
                 return false;
             }
-            registry_.insert({name, {data.release(), static_cast<size_t>(std::filesystem::file_size(file_path))}});
+            std::lock_guard<std::mutex> lock(mutex_);
+            if (registry_.find(name) != registry_.end()) {
+                // Already registered: keep the first one; `data` is freed on scope exit.
+                return true;
+            }
+            registry_.insert({name, {data.get(), size}});
+            owned_buffers_.push_back(std::move(data));
             return true;
         } catch (...) {
             std::cerr << "Error registering font from file." << std::endl;
@@ -62,6 +70,7 @@ namespace docraft::utils {
     }
 
     const DocraftFontData *DocraftFontRegistry::find_font(const std::string &name) const {
+        std::lock_guard<std::mutex> lock(mutex_);
         auto it = registry_.find(name);
         if (it != registry_.end()) {
             return &it->second;
@@ -70,35 +79,16 @@ namespace docraft::utils {
     }
 
     std::vector<std::string> DocraftFontRegistry::registered_font_names() const {
-        std::vector<std::string> names;
-        names.reserve(registry_.size() + aliases_.size());
-        for (const auto &pair : registry_) {
-            names.push_back(pair.first);
-        }
-        for (const auto& pair : aliases_)
-        {
-            names.push_back(pair.first);
-        }
-        return names;
+        return raw_font_names();
     }
 
     std::vector<std::string> DocraftFontRegistry::raw_font_names() const {
+        std::lock_guard<std::mutex> lock(mutex_);
         std::vector<std::string> names;
         names.reserve(registry_.size());
         for (const auto &pair : registry_) {
             names.push_back(pair.first);
         }
         return names;
-    }
-
-    void DocraftFontRegistry::register_font_alias(const std::string& alias, const std::string& target_name)
-    {
-        aliases_[alias] = target_name;
-    }
-
-    std::string DocraftFontRegistry::resolve_font_alias(const std::string& name) const
-    {
-        const auto it = aliases_.find(name);
-        return it != aliases_.end() ? it->second : name;
     }
 } // namespace docraft::utils

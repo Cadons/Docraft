@@ -41,6 +41,12 @@ namespace docraft::backend::pdf {
 
         void set_font(const std::string &internal_name, float size, const char *encoder) const override;
 
+        void register_font_alias(const std::string &alias, const std::string &target_name) override;
+
+        std::string resolve_font_alias(const std::string &name) const override;
+
+        std::vector<std::string> font_alias_names() const override;
+
     private:
         std::shared_ptr<DocraftHaruSharedState> state_;
     };

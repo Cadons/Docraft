@@ -18,6 +18,7 @@
 
 #include "docraft/docraft_lib.h"
 #include <string>
+#include <vector>
 
 namespace docraft::backend {
     /**
@@ -109,5 +110,11 @@ namespace docraft::backend {
          */
         virtual float measure_text_ascent(const std::string& font_name, float font_size) const = 0;
         virtual float measure_text_descent(const std::string& font_name, float font_size) const = 0;
+
+        /**
+         * @brief Font family names registered for this document (aliases), used to resolve
+         * family + bold/italic style into a concrete variant. Default: none.
+         */
+        virtual std::vector<std::string> registered_font_names() const { return {}; }
     };
 } // docraft::backend

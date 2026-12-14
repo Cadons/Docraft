@@ -66,7 +66,7 @@ namespace docraft::loom::pipeline {
         if (!text) {
             return;
         }
-        const std::string reg_font = text->resolved_font_name();
+        const std::string reg_font = text->resolved_font_name(text_backend_->registered_font_names());
         const float font_size = text->font_size();
         auto &measure_size = text->edit_layout_box().measured_size;
 
@@ -427,7 +427,7 @@ namespace docraft::loom::pipeline {
                 marker.width = text_child->font_size() * 0.6F;
             } else {
                 marker.kind = nodes::DocraftLoomList::Marker::Kind::kText;
-                const std::string reg_font = text_child->resolved_font_name();
+                const std::string reg_font = text_child->resolved_font_name(text_backend_->registered_font_names());
                 marker.width = marker.text.empty()
                                    ? 0.0F
                                    : text_backend_->measure_text_width(marker.text, reg_font, text_child->font_size());
@@ -466,7 +466,7 @@ namespace docraft::loom::pipeline {
             if (auto text = std::dynamic_pointer_cast<nodes::DocraftLoomText>(content)) {
                 const auto &natural_size = text->layout_box().measured_size;
                 if (wrap_budget > 0.0F && natural_size.width > wrap_budget) {
-                    const std::string reg_font = text->resolved_font_name();
+                    const std::string reg_font = text->resolved_font_name(text_backend_->registered_font_names());
                     const float font_size = text->font_size();
                     auto lines = text_wrapper_.wrap(text->text(), wrap_budget, reg_font, font_size);
                     const float line_height = text_backend_->measure_text_height(reg_font, font_size) *

@@ -4,7 +4,6 @@
 
 #include "docraft/loom/nodes/docraft_loom_text.h"
 
-#include "docraft/utils/docraft_font_registry.h"
 #include "docraft/utils/docraft_font_resolver.h"
 
 namespace docraft::loom::nodes {
@@ -168,7 +167,7 @@ namespace docraft::loom::nodes {
         descent_ = descent;
     }
 
-    std::string DocraftLoomText::resolved_font_name() const
+    std::string DocraftLoomText::resolved_font_name(const std::vector<std::string>& registered_fonts) const
     {
         auto style = utils::TextStyle::kNormal;
         if (bold_ && italic_)
@@ -186,7 +185,7 @@ namespace docraft::loom::nodes {
 
         utils::DocraftFontResolver resolver;
         resolver.rebuild_index(utils::DocraftFontResolver::builtin_font_names(),
-                               utils::DocraftFontRegistry::instance().registered_font_names());
+                               registered_fonts);
         const std::string resolved = resolver.resolve(font_family_, style);
         return resolved.empty() ? font_family_ : resolved;
     }

@@ -83,6 +83,32 @@ namespace docraft::backend::pdf {
         return result;
     }
 
+    void DocraftHaruFontBackend::register_font_alias(const std::string &alias,
+                                                     const std::string &target_name) {
+        if (state_) {
+            state_->font_aliases[alias] = target_name;
+        }
+    }
+
+    std::string DocraftHaruFontBackend::resolve_font_alias(const std::string &name) const {
+        if (!state_) {
+            return name;
+        }
+        const auto it = state_->font_aliases.find(name);
+        return it != state_->font_aliases.end() ? it->second : name;
+    }
+
+    std::vector<std::string> DocraftHaruFontBackend::font_alias_names() const {
+        std::vector<std::string> names;
+        if (state_) {
+            names.reserve(state_->font_aliases.size());
+            for (const auto &pair : state_->font_aliases) {
+                names.push_back(pair.first);
+            }
+        }
+        return names;
+    }
+
     bool DocraftHaruFontBackend::can_use_font(const std::string &internal_name,
                                               const char *encoder) const {
         auto *const pdf = state_ ? state_->pdf : nullptr;

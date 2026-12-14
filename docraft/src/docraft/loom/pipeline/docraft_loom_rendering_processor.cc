@@ -144,7 +144,7 @@ namespace docraft::loom::pipeline {
     {
         if (!text || !should_render(*text))
             return;
-        text_backend_->set_font(text->resolved_font_name(), text->font_size());
+        text_backend_->set_font(text->resolved_font_name(text_backend_->registered_font_names()), text->font_size());
         const auto& lines = text->wrapped_lines();
         const float ascent = text->ascent();
         const auto rgba = text->color().toRGB();
@@ -159,7 +159,7 @@ namespace docraft::loom::pipeline {
             // underline/strikeout strokes are issued after end_text().
             if (text->underline() || text->strikeout())
             {
-                const float width = text_backend_->measure_text_width(text->text(), text->resolved_font_name(),
+                const float width = text_backend_->measure_text_width(text->text(), text->resolved_font_name(text_backend_->registered_font_names()),
                                                                        text->font_size());
                 const float x_start = nodes::sealed_frame(*text).position.x;
                 const float x_end = x_start + width;
@@ -181,7 +181,7 @@ namespace docraft::loom::pipeline {
         TextLineStyle style{
             .box_width = text->wrap_width(),
             .alignment = text->alignment(),
-            .font_name = text->resolved_font_name(),
+            .font_name = text->resolved_font_name(text_backend_->registered_font_names()),
             .font_size = text->font_size(),
             .underline = text->underline(),
             .strikeout = text->strikeout(),
@@ -500,7 +500,7 @@ namespace docraft::loom::pipeline {
             }
             else if (!marker.text.empty())
             {
-                text_backend_->set_font(text_child->resolved_font_name(), text_child->font_size());
+                text_backend_->set_font(text_child->resolved_font_name(text_backend_->registered_font_names()), text_child->font_size());
                 text_backend_->begin_text();
                 const auto marker_rgba = text_child->color().toRGB();
                 text_backend_->set_text_color(marker_rgba.r, marker_rgba.g, marker_rgba.b);
