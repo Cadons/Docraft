@@ -214,4 +214,20 @@ namespace docraft::test {
         EXPECT_TRUE(text_a1->wrapped_lines().empty());
         EXPECT_FLOAT_EQ(text_a1->edit_layout_box().measured_size.width, 250.0F);
     }
+
+    TEST_F(DocraftLoomMeasureProcessorTest, BlankLineBetweenParagraphsCountsAsOneLineHeight)
+    {
+        auto text_node = std::make_unique<docraft::loom::nodes::DocraftLoomText>("a\n\nb");
+        text_node->set_font_size(12.0F);
+        text_node->set_wrap_width(100.0F);
+        ON_CALL(*text_backend_mock(), measure_text_width(::testing::_, ::testing::_, ::testing::_))
+            .WillByDefault(::testing::Return(1.0F));
+        ON_CALL(*text_backend_mock(), measure_text_height(::testing::_, ::testing::_)).WillByDefault(::testing::Return(12.0F));
+
+        text_node->accept(*processor());
+
+        ASSERT_EQ(text_node->wrapped_lines().size(), 3U);
+        // 3 lines at 12pt * 1.2 line-height multiplier.
+        EXPECT_FLOAT_EQ(text_node->edit_layout_box().measured_size.height, 3.0F * 12.0F * 1.2F);
+    }
 }
