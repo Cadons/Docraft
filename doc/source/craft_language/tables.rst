@@ -101,7 +101,12 @@ Header Title Attributes
 ^^^^^^^^^^^^^^^^^^^^^^^
 
 Each ``<HTitle>`` in horizontal tables and each ``<VTitle>`` in vertical
-tables supports:
+tables takes **plain text content only** -- write ``<HTitle>Name</HTitle>``.
+Unlike ``<Cell>``, a nested ``<Text>`` (or any other element) is rejected with
+a parse error. Title text uses the document default font family set with
+``<Settings><Fonts default="..."/></Settings>`` (its bold variant, since titles
+default to ``style="bold"``); titles have no ``font_name`` attribute. They
+support:
 
 .. list-table::
    :header-rows: 1

@@ -77,6 +77,17 @@ namespace docraft::craft::parser {
                                                elements::table_title::attribute::kFontSize,
                                                std::string_view{background_attr_name}},
                                               /*allow_common=*/false);
+            // Only plain text content is read (child_value()); an element child such as
+            // <Text> would otherwise be silently dropped and the header rendered empty.
+            for (const auto& c : title.children())
+            {
+                if (c.type() == pugi::node_element)
+                {
+                    throw docraft::exception::InvalidInputException(
+                        std::string{"<"} + title.name() + "> takes text content only; <" + c.name() +
+                        "> is not allowed (write <" + title.name() + ">Name</" + title.name() + ">)");
+                }
+            }
             ParsedTableTitleData data;
             data.text = title.child_value();
             data.alignment = parse_table_title_alignment(title);
