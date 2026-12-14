@@ -457,10 +457,7 @@ namespace docraft::loom::pipeline {
                     // so it inherits the original table's trailing gap -- whatever
                     // followed the table before splitting must still be separated from
                     // the remainder by that same amount.
-                    if (const auto it = original_gap_after.find(split_key); it != original_gap_after.end())
-                    {
-                        original_gap_after[remainder.get()] = it->second;
-                    }
+                    original_gap_after[remainder.get()] = gap_after(split_key);
                     // The remainder was already re-stacked to start exactly at body_top_y
                     // by try_split_table, so the next iteration's shift for it is a no-op.
                     next_y = body_top_y;
