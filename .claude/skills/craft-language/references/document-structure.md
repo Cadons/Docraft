@@ -16,8 +16,8 @@ The root element **must** be `<Document>`.
   element").
 - Malformed XML → `DataFormatException`.
 - Any top-level tag under `<Document>` other than `Header`/`Body`/`Footer`/`Settings`/`Metadata`
-  is **silently ignored** (not an error) — different from an unknown *attribute*, which is always
-  a hard error.
+  is a parse error: `Unknown top-level element <X> in <Document>`. Repeating any of those five
+  is also a parse error (`Duplicate top-level element <X>`).
 
 ## `<Header>` / `<Body>` / `<Footer>`
 
