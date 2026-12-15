@@ -429,13 +429,10 @@ namespace docraft::craft {
                 continue;
             }
             const std::string tag = child.name();
-            for (const auto& [seen_tag, seen] : seen_tags)
+            if (const auto seen_it = seen_tags.find(tag); seen_it != seen_tags.end() && seen_it->second)
             {
-                if (tag == std::string{seen_tag} && seen)
-                {
-                    throw docraft::exception::InvalidInputException(
-                        "Duplicate top-level element <" + tag + "> in <" + std::string{section::kDocument} + ">, only one is allowed");
-                }
+                throw docraft::exception::InvalidInputException(
+                    "Duplicate top-level element <" + tag + "> in <" + std::string{section::kDocument} + ">, only one is allowed");
             }
             // Header/Body/Footer are parsed the same way; only the slot they land in differs.
             std::shared_ptr<DocraftParsedElement>* section_element = nullptr;
