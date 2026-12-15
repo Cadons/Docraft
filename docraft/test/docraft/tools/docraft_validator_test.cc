@@ -198,3 +198,25 @@ TEST(DocraftValidatorTest, ExistingRelativeImageNextToCraftFileIsValid)
 
     EXPECT_FALSE(result.has_errors());
 }
+
+TEST(DocraftValidatorTest, ValidResultCarriesParsedCreatorForReuse)
+{
+    const auto craft_file = write_temp_file(".craft", "<Document><Body><Text>Hello</Text></Body></Document>");
+
+    const docraft::tools::DocraftValidator validator;
+    const auto result = validator.validate(craft_file);
+
+    EXPECT_FALSE(result.has_errors());
+    EXPECT_NE(result.creator, nullptr);
+}
+
+TEST(DocraftValidatorTest, InvalidResultHasNoCreator)
+{
+    const auto craft_file = write_temp_file(".craft", "<Document><Body><Text>Unclosed</Body></Document>");
+
+    const docraft::tools::DocraftValidator validator;
+    const auto result = validator.validate(craft_file);
+
+    EXPECT_TRUE(result.has_errors());
+    EXPECT_EQ(result.creator, nullptr);
+}
