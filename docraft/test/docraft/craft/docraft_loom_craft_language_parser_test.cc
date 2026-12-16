@@ -477,6 +477,9 @@ namespace {
       std::filesystem::remove(dir);
       std::filesystem::create_directories(dir);
     }
+    // Owns a directory on disk: copying would remove it twice, so it is neither copyable nor movable.
+    TempProject(const TempProject&) = delete;
+    TempProject& operator=(const TempProject&) = delete;
     ~TempProject() {
       std::error_code ec;
       std::filesystem::remove_all(dir, ec);
@@ -486,7 +489,7 @@ namespace {
     }
   };
 
-  const char* kRelativeDoc = R"XML(
+  const char* const kRelativeDoc = R"XML(
 <Document>
   <Settings><Fonts><Font name="Brand"><FontNormal src="Custom.ttf"/></Font></Fonts></Settings>
   <Body>
@@ -528,7 +531,8 @@ TEST(DocraftLoomCraftLanguageParserTest, AbsoluteImagePathIsLeftUntouched)
   const TempProject project;
   project.write("logo.png", "x");
   const auto absolute = (project.dir / "logo.png").string();
-  const std::string xml = "<Document><Body><Image src=\"" + absolute + "\" width=\"5\" height=\"5\"/></Body></Document>";
+  const std::string xml =
+      R"(<Document><Body><Image src=")" + absolute + R"(" width="5" height="5"/></Body></Document>)";
   project.write("abs.craft", xml);
 
   docraft::craft::DocraftLoomCraftLanguageParser parser;
@@ -541,7 +545,7 @@ TEST(DocraftLoomCraftLanguageParserTest, ParseStringUsesExplicitBaseDirectory)
 {
   const TempProject project;
   project.write("logo.png", "x");
-  const std::string xml = "<Document><Body><Image src=\"logo.png\" width=\"5\" height=\"5\"/></Body></Document>";
+  const std::string xml = R"(<Document><Body><Image src="logo.png" width="5" height="5"/></Body></Document>)";
 
   docraft::craft::DocraftLoomCraftLanguageParser parser;
   parser.set_base_directory(project.dir);
