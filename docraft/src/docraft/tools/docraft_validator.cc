@@ -210,13 +210,16 @@ namespace docraft::tools {
         }
         try
         {
-            parser.parse(*craft_text);
+            // load_from_file() (not parse()) so relative resources resolve against the file.
+            parser.load_from_file(craft_file);
         }
         catch (const docraft::exception::DocraftException& ex)
         {
             add_error(result, fmt::format("{}: {}", craft_file.string(), ex.what()));
             return result;
         }
+
+        result.creator = parser.edit_creator();
 
         if (engine && !strict)
         {

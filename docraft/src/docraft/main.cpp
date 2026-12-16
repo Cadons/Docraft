@@ -87,11 +87,14 @@ namespace {
         output << "                     always runs this check first and aborts before writing\n";
         output << "                     a PDF if it finds an error.\n";
         output << "Options:\n";
-        output << "  --data <data.json> Registers each top-level JSON field as a template\n";
-        output << "                     variable ${field}, resolved in the .craft file's\n";
-        output << "                     Text/Title/Subtitle content, Image src, and Foreach\n";
-        output << "                     model attributes. Arrays/objects are passed through\n";
-        output << "                     as their JSON text (for Foreach's model).\n";
+        output << "  --data <data.json> Registers every field of the JSON object as a template\n";
+        output << "                     variable ${field}. Nested objects are flattened to\n";
+        output << "                     dotted keys ({\"user\":{\"name\":\"Bob\"}} -> ${user.name});\n";
+        output << "                     arrays and other non-string values are passed through\n";
+        output << "                     as their JSON text (e.g. for a Foreach model).\n";
+        output << "                     Variables are resolved in Text/Title/Subtitle/PageNumber\n";
+        output << "                     content, Image src, color attributes, Foreach/Table/\n";
+        output << "                     Series model attributes, and chart titles/labels.\n";
         output << "  --strict           Treat an unresolved ${variable} or ${data(...)} as a\n";
         output << "                     hard error (non-zero exit, no PDF written) instead of\n";
         output << "                     a warning with the placeholder left in the output.\n";
@@ -115,7 +118,7 @@ namespace {
         //handle -v --version before other parsing to allow it to work without required positional arguments
         if (argc == 2 && (std::string(argv[1]) == "-v" || std::string(argv[1]) == "--version"))
         {
-            std::cout << "Docraft version " << DOCRAFT_VERSION;
+            std::cout << "Docraft version " << DOCRAFT_VERSION << '\n';
             std::exit(0);
         }
 
@@ -208,47 +211,6 @@ namespace {
 
         return options;
     }
-
-    /**
-     * @brief Loads a JSON file and registers every field as a template variable, via
-     * docraft::templating::DocraftTemplateEngine::add_template_variables_from_json()
-     * (nested objects flattened to dot-notation keys).
-     * @param data_file Path to the JSON file.
-     * @return Template engine with every field registered.
-     * @throws docraft::exception::ConfigurationException if the file can't be read or
-     * parsed, or isn't a JSON object at the top level.
-     */
-    std::shared_ptr<docraft::templating::DocraftTemplateEngine> build_template_engine_from_json(
-        const std::filesystem::path& data_file)
-    {
-        std::ifstream file(data_file);
-        if (!file)
-        {
-            throw docraft::exception::ConfigurationException("Could not open --data file: " + data_file.string());
-        }
-        std::stringstream buffer;
-        buffer << file.rdbuf();
-
-        nlohmann::json root;
-        try
-        {
-            root = nlohmann::json::parse(buffer.str());
-        }
-        catch (const nlohmann::json::exception& ex)
-        {
-            throw docraft::exception::ConfigurationException(
-                "Invalid JSON in --data file " + data_file.string() + ": " + ex.what());
-        }
-        if (!root.is_object())
-        {
-            throw docraft::exception::ConfigurationException(
-                "--data file must contain a JSON object at the top level: " + data_file.string());
-        }
-
-        auto engine = std::make_shared<docraft::templating::DocraftTemplateEngine>();
-        engine->add_template_variables_from_json(root);
-        return engine;
-    }
 } // namespace
 
 int main(int argc, char* argv[])
@@ -259,10 +221,12 @@ int main(int argc, char* argv[])
 
     try
     {
+        // -v/-h are handled (and exit) inside parse_args(), so the banner never
+        // pollutes their stdout.
+        const CliOptions options = parse_args(argc, argv);
+
         LOG_INFO("Welcome to Docraft Generation Tool!");
         LOG_INFO("Docraft version " + std::string(DOCRAFT_VERSION));
-
-        const CliOptions options = parse_args(argc, argv);
 
         if (options.mode == CliMode::kValidate)
         {
@@ -312,26 +276,9 @@ int main(int argc, char* argv[])
             return 1;
         }
 
-        docraft::craft::DocraftLoomCraftLanguageParser parser;
-        std::shared_ptr<docraft::templating::DocraftTemplateEngine> template_engine;
-        if (options.data_file)
-        {
-            template_engine = build_template_engine_from_json(*options.data_file);
-        }
-        else if (options.strict)
-        {
-            // No --data given, but --strict still needs an engine to enforce against --
-            // any ${variable}/${data(...)} in the document is necessarily unresolved.
-            template_engine = std::make_shared<docraft::templating::DocraftTemplateEngine>();
-        }
-        if (template_engine)
-        {
-            template_engine->set_strict(options.strict);
-            parser.set_template_engine(template_engine);
-        }
-        parser.load_from_file(options.craft_file);
-
-        auto creator = parser.edit_creator();
+        // Reuse the creator the validation pass already built: re-parsing would log every
+        // template warning a second time and read the --data file again.
+        auto creator = validation.creator;
         if (!creator)
         {
             throw docraft::exception::RenderingFailedException("Unable to build document from .craft file");
