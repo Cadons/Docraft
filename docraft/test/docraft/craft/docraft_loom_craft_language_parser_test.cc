@@ -1,3 +1,4 @@
+#include <string>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -555,5 +556,138 @@ TEST(DocraftCraftLanguageParserTest, DuplicatedTopLevelElements)
 {
   const char* xml = R"XML(<Document><Body></Body><Body></Body></Document>)XML";
   docraft::craft::DocraftLoomCraftLanguageParser parser;
+  EXPECT_THROW(parser.parse(xml), docraft::exception::InvalidInputException);
+}
+
+namespace {
+void expect_no_room_for_body(const char* xml)
+{
+  docraft::craft::DocraftLoomCraftLanguageParser parser;
+  ASSERT_NO_THROW(parser.parse(xml));
+  const auto creator = parser.edit_creator();
+  ASSERT_TRUE(creator);
+  try
+  {
+    creator->create();
+    FAIL() << "expected LayoutConfigurationException";
+  }
+  catch (const docraft::exception::LayoutConfigurationException& ex)
+  {
+    EXPECT_NE(std::string(ex.what()).find("page height"), std::string::npos) << ex.what();
+  }
+}
+} // namespace
+
+TEST(DocraftLoomCraftLanguageParserTest, TallHeaderLeavingNoBodyRoomThrows)
+{
+  expect_no_room_for_body(R"XML(
+<Document>
+  <Settings><Page size="A4" /></Settings>
+  <Header><Rectangle height="900" background_color="red" /></Header>
+  <Body><Text>a</Text></Body>
+</Document>
+)XML");
+}
+
+TEST(DocraftLoomCraftLanguageParserTest, TallFooterLeavingNoBodyRoomThrows)
+{
+  expect_no_room_for_body(R"XML(
+<Document>
+  <Settings><Page size="A4" /></Settings>
+  <Body><Text>a</Text></Body>
+  <Footer><Rectangle height="900" background_color="red" /></Footer>
+</Document>
+)XML");
+}
+
+TEST(DocraftLoomCraftLanguageParserTest, LargeBodyMarginsLeavingNoBodyRoomThrows)
+{
+  expect_no_room_for_body(R"XML(
+<Document>
+  <Settings><Page size="A4" /></Settings>
+  <Body margin_top="500" margin_bottom="500"><Text>a</Text></Body>
+</Document>
+)XML");
+}
+
+TEST(DocraftLoomCraftLanguageParserTest, NormalDocumentStillCreates)
+{
+  docraft::craft::DocraftLoomCraftLanguageParser parser;
+  ASSERT_NO_THROW(parser.parse("<Document><Body><Text>a</Text></Body></Document>"));
+  EXPECT_NO_THROW(parser.edit_creator()->create());
+}
+
+namespace {
+  std::string new_page_doc(const std::string& header, const std::string& body, const std::string& footer = "")
+  {
+    return "<Document>" + (header.empty() ? "" : "<Header>" + header + "</Header>") +
+           "<Body>" + body + "</Body>" + (footer.empty() ? "" : "<Footer>" + footer + "</Footer>") +
+           "</Document>";
+  }
+
+  void expect_new_page_rejected(const std::string& xml, const std::string& container)
+  {
+    docraft::craft::DocraftLoomCraftLanguageParser parser;
+    try
+    {
+      parser.parse(xml);
+      FAIL() << "expected InvalidInputException";
+    }
+    catch (const docraft::exception::InvalidInputException& e)
+    {
+      const std::string message = e.what();
+      EXPECT_NE(message.find("only allowed directly inside <Body>"), std::string::npos) << message;
+      EXPECT_NE(message.find("found inside <" + container + ">"), std::string::npos) << message;
+    }
+  }
+}
+
+TEST(DocraftLoomCraftLanguageParserTest, NewPageDirectlyInBodyIsAccepted)
+{
+  docraft::craft::DocraftLoomCraftLanguageParser parser;
+  EXPECT_NO_THROW(parser.parse(new_page_doc("", "<Text>a</Text><NewPage/><Text>b</Text>")));
+}
+
+TEST(DocraftLoomCraftLanguageParserTest, NewPageFromBodyLevelForeachIsAccepted)
+{
+  docraft::craft::DocraftLoomCraftLanguageParser parser;
+  EXPECT_NO_THROW(parser.parse(new_page_doc("", R"(<Foreach n="2"><Text>a</Text><NewPage/></Foreach>)")));
+  EXPECT_NO_THROW(parser.parse(new_page_doc(
+      "", R"(<Foreach n="2"><Foreach n="2"><Text>a</Text><NewPage/></Foreach></Foreach>)")));
+}
+
+TEST(DocraftLoomCraftLanguageParserTest, NewPageInsideLayoutIsRejected)
+{
+  expect_new_page_rejected(new_page_doc("", R"(<Layout orientation="vertical"><NewPage/></Layout>)"), "Layout");
+}
+
+TEST(DocraftLoomCraftLanguageParserTest, NewPageInsideRectangleIsRejected)
+{
+  expect_new_page_rejected(new_page_doc("", R"(<Rectangle><Text>a</Text><NewPage/></Rectangle>)"), "Rectangle");
+}
+
+TEST(DocraftLoomCraftLanguageParserTest, NewPageInsideForeachInsideLayoutIsRejected)
+{
+  expect_new_page_rejected(
+      new_page_doc("", R"(<Layout orientation="vertical"><Foreach n="2"><NewPage/></Foreach></Layout>)"), "Layout");
+}
+
+TEST(DocraftLoomCraftLanguageParserTest, NewPageInsideNestedContainerIsRejected)
+{
+  expect_new_page_rejected(
+      new_page_doc("", R"(<Layout orientation="vertical"><Rectangle><NewPage/></Rectangle></Layout>)"), "Rectangle");
+}
+
+TEST(DocraftLoomCraftLanguageParserTest, NewPageInsideHeaderOrFooterIsRejected)
+{
+  expect_new_page_rejected(new_page_doc("<NewPage/>", "<Text>a</Text>"), "Header");
+  expect_new_page_rejected(new_page_doc("", "<Text>a</Text>", "<NewPage/>"), "Footer");
+}
+
+TEST(DocraftLoomCraftLanguageParserTest, NewPageInsideTableCellIsRejected)
+{
+  docraft::craft::DocraftLoomCraftLanguageParser parser;
+  const std::string xml = new_page_doc(
+      "", R"(<Table><Row><Cell><NewPage/></Cell></Row></Table>)");
   EXPECT_THROW(parser.parse(xml), docraft::exception::InvalidInputException);
 }

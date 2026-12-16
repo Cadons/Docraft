@@ -32,6 +32,32 @@
 
 namespace docraft::craft {
     namespace {
+        // <NewPage/> is only honoured as a direct child of <Body> (<Foreach> is transparent: it
+        // expands in place). Anywhere else pagination never sees it, so reject it instead of
+        // letting it silently do nothing. `container` is the nearest non-<Foreach> ancestor.
+        void validate_new_page_placement(const DocraftParsedElement& element, const std::string& container)
+        {
+            for (const auto& child : element.children)
+            {
+                if (!child)
+                {
+                    continue;
+                }
+                if (child->tag_name == std::string{elements::kNewPage})
+                {
+                    if (container != std::string{section::kBody})
+                    {
+                        throw docraft::exception::InvalidInputException(
+                            fmt::format("<{0}/> is only allowed directly inside <{1}> (found inside <{2}>)",
+                                        elements::kNewPage, section::kBody, container));
+                    }
+                    continue;
+                }
+                const bool transparent = child->tag_name == std::string{elements::templating::kForeach};
+                validate_new_page_placement(*child, transparent ? container : child->tag_name);
+            }
+        }
+
         loom::DocraftLoomPdfCreator::Margins to_margins(const parser::ParsedSectionData& data)
         {
             loom::DocraftLoomPdfCreator::Margins margins;
@@ -367,41 +393,43 @@ namespace docraft::craft {
                 continue;
             }
             const std::string tag = child.name();
-            for (const auto& [seen_tag, seen] : seen_tags)
+            if (const auto seen_it = seen_tags.find(tag); seen_it != seen_tags.end() && seen_it->second)
             {
-                if (tag == std::string{seen_tag} && seen)
-                {
-                    throw docraft::exception::InvalidInputException(
-                        "Duplicate top-level element <" + tag + "> in <" + std::string{section::kDocument} + ">, only one is allowed");
-                }
+                throw docraft::exception::InvalidInputException(
+                    "Duplicate top-level element <" + tag + "> in <" + std::string{section::kDocument} + ">, only one is allowed");
             }
+            // Header/Body/Footer are parsed the same way; only the slot they land in differs.
+            std::shared_ptr<DocraftParsedElement>* section_element = nullptr;
             if (tag == std::string{section::kHeader})
             {
-                header_element = craft_parser.parse_node(child);
-                seen_tags.at(section::kHeader) = true;
+                section_element = &header_element;
             }
             else if (tag == std::string{section::kBody})
             {
-                body_element = craft_parser.parse_node(child);
-                seen_tags.at(section::kBody) = true;
+                section_element = &body_element;
             }
             else if (tag == std::string{section::kFooter})
             {
-                footer_element = craft_parser.parse_node(child);
-                seen_tags.at(section::kFooter) = true;
+                section_element = &footer_element;
             }
             else if (tag == std::string{elements::kSettings})
             {
                 settings_node = child;
-                seen_tags.at(elements::kSettings) = true;
             }
             else if (tag == std::string{section::kMetadata})
             {
                 metadata_node = child;
-                seen_tags.at(section::kMetadata) = true;
-            }else {
+            }
+            else
+            {
                 throw docraft::exception::InvalidInputException(fmt::format("Unknown top-level element <{}> in <{}>", tag, section::kDocument));
             }
+            if (section_element)
+            {
+                *section_element = craft_parser.parse_node(child);
+                validate_new_page_placement(**section_element, tag);
+            }
+            seen_tags.at(tag) = true;
         }
 
         if (!body_element)
