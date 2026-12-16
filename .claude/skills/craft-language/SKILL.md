@@ -97,7 +97,7 @@ Full attributes/enums/examples for every one of these are in `references/nodes.m
 | `<Layout>` | Becomes an HStack (`orientation="horizontal"`) or VStack (default) with optional `spacing`/`weights`. |
 | `<Image>` | `src="path"` or `data="base64:..."`. |
 | `<Blank />` | Vertical spacer, default height 12pt. |
-| `<NewPage />` | Forces a page break — only effective as a **direct** `<Body>` child. |
+| `<NewPage />` | Forces a page break — only allowed as a **direct** `<Body>` child (nested elsewhere is a parse error). |
 
 ## Colors
 

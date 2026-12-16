@@ -58,3 +58,8 @@ one is a case where a document parses fine but doesn't do what a reasonable auth
 10. **`${data(...)}` only reads one JSON nesting level.** For nested data, nest `<Foreach>`
     elements (see `templating.md`) — dotted paths (`${data("a.b")}`) don't work for `data(...)`;
     that syntax only exists for the separate `${variable}` form.
+
+11. **`<NewPage/>` must be a direct child of `<Body>`.** Nested anywhere else (`<Header>`,
+    `<Footer>`, `<Layout>`, `<Rectangle>`, or a `<Foreach>` inside one of those) it is a parse
+    error. Pagination never descends into containers, so content wrapped in a `<Layout>` or
+    `<Rectangle>` is not split across pages.
