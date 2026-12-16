@@ -402,5 +402,5 @@ Vertical spacer.
 
 ## `<NewPage />`
 
-Zero-size forced page-break marker, self-closing, no attributes. Only forces a break when a
-**direct top-level child of `<Body>`** — see `pagination.md`.
+Zero-size forced page-break marker, self-closing, no attributes. Only allowed as a
+**direct top-level child of `<Body>`** (anywhere else is a parse error) — see `pagination.md`.
