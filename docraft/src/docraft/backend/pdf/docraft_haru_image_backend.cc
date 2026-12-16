@@ -18,9 +18,55 @@
 
 #include <hpdf.h>
 
+#include <string>
+#include <utility>
+
 #include "docraft/exception/docraft_exceptions.h"
 
 namespace docraft::backend::pdf {
+    namespace {
+        // Builds a cache key for in-memory data. The key holds the full content, so equal keys
+        // imply identical bytes (no hash-collision risk).
+        std::string memory_key(const char *kind, const unsigned char *data, std::size_t size,
+                               int pixel_width = 0, int pixel_height = 0) {
+            std::string key = kind;
+            key += ':';
+            key += std::to_string(pixel_width);
+            key += 'x';
+            key += std::to_string(pixel_height);
+            key += ':';
+            key += std::to_string(size);
+            key += ':';
+            if (data && size > 0) {
+                key.append(reinterpret_cast<const char *>(data), size);
+            }
+            return key;
+        }
+
+        std::string file_key(const char *kind, const std::string &path, int pixel_width = 0,
+                             int pixel_height = 0) {
+            return std::string(kind) + ':' + std::to_string(pixel_width) + 'x' +
+                   std::to_string(pixel_height) + ':' + path;
+        }
+
+        // Returns the cached image for `key`, or loads it once with `loader` and caches it.
+        // Returns nullptr (not cached) when loading fails.
+        template<typename Loader>
+        HPDF_Image get_or_load(DocraftHaruSharedState *state, std::string key, Loader &&loader) {
+            if (!state) {
+                return loader();
+            }
+            if (const auto it = state->image_cache.find(key); it != state->image_cache.end()) {
+                return it->second;
+            }
+            HPDF_Image image = loader();
+            if (image) {
+                state->image_cache.emplace(std::move(key), image);
+            }
+            return image;
+        }
+    } // namespace
+
     DocraftHaruImageBackend::DocraftHaruImageBackend(const std::shared_ptr<DocraftHaruSharedState> &state)
         : state_(state) {
     }
@@ -30,7 +76,9 @@ namespace docraft::backend::pdf {
                                                  float y,
                                                  float width,
                                                  float height) const {
-        auto *image = HPDF_LoadPngImageFromFile(state_ ? state_->pdf : nullptr, path.c_str());
+        auto *image = get_or_load(state_.get(), file_key("png", path), [&] {
+            return HPDF_LoadPngImageFromFile(state_ ? state_->pdf : nullptr, path.c_str());
+        });
         if (!image) {
             throw docraft::exception::RenderingFailedException("Failed to load PNG image: " + path);
         }
@@ -46,10 +94,12 @@ namespace docraft::backend::pdf {
                                                              float y,
                                                              float width,
                                                              float height) const {
-        auto *image = HPDF_LoadPngImageFromMem(
-            state_ ? state_->pdf : nullptr,
-            reinterpret_cast<const HPDF_BYTE *>(data),
-            static_cast<HPDF_UINT>(size));
+        auto *image = get_or_load(state_.get(), memory_key("png", data, size), [&] {
+            return HPDF_LoadPngImageFromMem(
+                state_ ? state_->pdf : nullptr,
+                reinterpret_cast<const HPDF_BYTE *>(data),
+                static_cast<HPDF_UINT>(size));
+        });
         if (!image) {
             throw docraft::exception::RenderingFailedException("Failed to load PNG image from memory");
         }
@@ -64,7 +114,9 @@ namespace docraft::backend::pdf {
                                                   float y,
                                                   float width,
                                                   float height) const {
-        auto *image = HPDF_LoadJpegImageFromFile(state_ ? state_->pdf : nullptr, path.c_str());
+        auto *image = get_or_load(state_.get(), file_key("jpeg", path), [&] {
+            return HPDF_LoadJpegImageFromFile(state_ ? state_->pdf : nullptr, path.c_str());
+        });
         if (!image) {
             throw docraft::exception::RenderingFailedException("Failed to load JPEG image: " + path);
         }
@@ -80,10 +132,12 @@ namespace docraft::backend::pdf {
                                                               float y,
                                                               float width,
                                                               float height) const {
-        auto *image = HPDF_LoadJpegImageFromMem(
-            state_ ? state_->pdf : nullptr,
-            data,
-            static_cast<HPDF_UINT>(size));
+        auto *image = get_or_load(state_.get(), memory_key("jpeg", data, size), [&] {
+            return HPDF_LoadJpegImageFromMem(
+                state_ ? state_->pdf : nullptr,
+                data,
+                static_cast<HPDF_UINT>(size));
+        });
         if (!image) {
             throw docraft::exception::RenderingFailedException("Failed to load JPEG image from memory");
         }
@@ -100,12 +154,14 @@ namespace docraft::backend::pdf {
                                                      float y,
                                                      float width,
                                                      float height) const {
-        auto *image = HPDF_LoadRawImageFromFile(
-            state_ ? state_->pdf : nullptr,
-            path.c_str(),
-            static_cast<HPDF_UINT>(pixel_width),
-            static_cast<HPDF_UINT>(pixel_height),
-            HPDF_CS_DEVICE_RGB);
+        auto *image = get_or_load(state_.get(), file_key("rawfile", path, pixel_width, pixel_height), [&] {
+            return HPDF_LoadRawImageFromFile(
+                state_ ? state_->pdf : nullptr,
+                path.c_str(),
+                static_cast<HPDF_UINT>(pixel_width),
+                static_cast<HPDF_UINT>(pixel_height),
+                HPDF_CS_DEVICE_RGB);
+        });
         if (!image) {
             throw docraft::exception::RenderingFailedException("Failed to load raw RGB image: " + path);
         }
@@ -123,13 +179,17 @@ namespace docraft::backend::pdf {
                                                                  float width,
                                                                  float height) const {
         constexpr HPDF_UINT kBitsPerComponent = 8;
-        auto *image = HPDF_LoadRawImageFromMem(
-            state_ ? state_->pdf : nullptr,
-            data,
-            static_cast<HPDF_UINT>(pixel_width),
-            static_cast<HPDF_UINT>(pixel_height),
-            HPDF_CS_DEVICE_RGB,
-            kBitsPerComponent);
+        const auto byte_count = static_cast<std::size_t>(pixel_width > 0 ? pixel_width : 0) *
+                                static_cast<std::size_t>(pixel_height > 0 ? pixel_height : 0) * 3U;
+        auto *image = get_or_load(state_.get(), memory_key("rawmem", data, byte_count, pixel_width, pixel_height), [&] {
+            return HPDF_LoadRawImageFromMem(
+                state_ ? state_->pdf : nullptr,
+                data,
+                static_cast<HPDF_UINT>(pixel_width),
+                static_cast<HPDF_UINT>(pixel_height),
+                HPDF_CS_DEVICE_RGB,
+                kBitsPerComponent);
+        });
         if (!image) {
             throw docraft::exception::RenderingFailedException("Failed to load raw RGB image from memory");
         }

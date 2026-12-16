@@ -214,6 +214,7 @@ namespace docraft::backend::pdf {
         output_backend_.reset();
 
         if (state_ && state_->pdf) {
+            state_->image_cache.clear();
             HPDF_Free(state_->pdf);
             state_->pdf = nullptr;
         }
