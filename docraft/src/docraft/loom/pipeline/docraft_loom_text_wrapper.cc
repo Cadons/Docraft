@@ -27,11 +27,12 @@ namespace docraft::loom::pipeline {
         : text_backend_(text_backend) {
     }
 
-    void DocraftLoomTextWrapper::split_word_by_character(const std::string &word, float max_width,
-                                                         const std::string &font_name, float font_size,
-                                                         std::vector<std::string> &lines) const {
+    std::string DocraftLoomTextWrapper::split_word_by_character(const std::string &word, float max_width,
+                                                                const std::string &font_name, float font_size,
+                                                                std::vector<std::string> &lines) const {
+        std::string tail;
         if (word.empty()) {
-            return;
+            return tail;
         }
         std::size_t start = 0;
         while (start < word.length()) {
@@ -59,9 +60,16 @@ namespace docraft::loom::pipeline {
                     start + docraft::utils::utf8_codepoint_byte_length(static_cast<unsigned char>(word[start])),
                     word.length());
             }
-            lines.push_back(word.substr(start, last_fit_end - start));
+            std::string fragment = word.substr(start, last_fit_end - start);
             start = last_fit_end;
+            if (start >= word.length()) {
+                // The last fragment stays open so the next word can continue on its line.
+                tail = std::move(fragment);
+            } else {
+                lines.push_back(std::move(fragment));
+            }
         }
+        return tail;
     }
 
     void DocraftLoomTextWrapper::wrap_paragraph(const std::string &paragraph, float max_width,
@@ -70,17 +78,19 @@ namespace docraft::loom::pipeline {
         std::istringstream iss(paragraph);
         std::string word;
         std::string current_line;
+        bool has_words = false;
         while (iss >> word) {
+            has_words = true;
             if (current_line.empty()) {
                 if (text_backend_->measure_text_width(word, font_name, font_size) <= max_width) {
                     current_line = word;
                 } else {
-                    split_word_by_character(word, max_width, font_name, font_size, lines);
+                    current_line = split_word_by_character(word, max_width, font_name, font_size, lines);
                 }
                 continue;
             }
             std::string candidate = current_line;
-            candidate=candidate.append(" ").append(word);
+            candidate = candidate.append(" ").append(word);
             if (text_backend_->measure_text_width(candidate, font_name, font_size) <= max_width) {
                 current_line = candidate;
             } else {
@@ -89,12 +99,15 @@ namespace docraft::loom::pipeline {
                 if (text_backend_->measure_text_width(word, font_name, font_size) <= max_width) {
                     current_line = word;
                 } else {
-                    split_word_by_character(word, max_width, font_name, font_size, lines);
+                    current_line = split_word_by_character(word, max_width, font_name, font_size, lines);
                 }
             }
         }
         if (!current_line.empty()) {
             lines.push_back(current_line);
+        } else if (!has_words) {
+            // A blank piece between two newlines is an intentional empty line.
+            lines.emplace_back();
         }
     }
 
@@ -102,14 +115,31 @@ namespace docraft::loom::pipeline {
                                                           const std::string &font_name, float font_size) const {
         std::vector<std::string> lines;
 
-        // Split on explicit newlines first, then word-wrap each paragraph.
-        for (std::size_t start = 0; start < text.length();) {
+        // Split on explicit newlines (LF, CRLF); every newline is a hard break.
+        std::vector<std::string> pieces;
+        for (std::size_t start = 0; start <= text.length();) {
             std::size_t end = text.find('\n', start);
-            if (end == std::string::npos) {
+            if (end == std::string_view::npos) {
                 end = text.length();
             }
-            wrap_paragraph(std::string(text.substr(start, end - start)), max_width, font_name, font_size, lines);
+            pieces.emplace_back(text.substr(start, end - start));
             start = end + 1;
+        }
+        const auto is_blank = [](const std::string &piece) {
+            return piece.find_first_not_of(" \t\r\f\v") == std::string::npos;
+        };
+        // Blank pieces at the very start/end (markup indentation) are dropped; only
+        // interior blank lines are kept as empty lines.
+        std::size_t first = 0;
+        while (first < pieces.size() && is_blank(pieces[first])) {
+            ++first;
+        }
+        std::size_t last = pieces.size();
+        while (last > first && is_blank(pieces[last - 1])) {
+            --last;
+        }
+        for (std::size_t i = first; i < last; ++i) {
+            wrap_paragraph(pieces[i], max_width, font_name, font_size, lines);
         }
         if (lines.empty()) {
             lines.emplace_back();

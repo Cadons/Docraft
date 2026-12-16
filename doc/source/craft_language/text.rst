@@ -69,6 +69,25 @@ width.
    <!-- centred on its own 120pt box, not on the parent -->
    <Text width="120" alignment="center">Label</Text>
 
+Newlines
+~~~~~~~~
+
+Text is *preformatted* with respect to newlines: every newline inside the element
+is a hard line break, and an empty line is kept as an empty line (one line height
+tall). Runs of spaces and tabs within a line are still collapsed, and long lines
+are wrapped to ``width``. Leading and trailing whitespace of the whole text
+(typically markup indentation) is ignored, so it adds no blank lines. ``\r\n``
+is treated like ``\n``.
+
+.. code-block:: xml
+
+   <Text width="300">Para one.
+
+   Para two, after one empty line.</Text>
+
+Because source line breaks are hard breaks, write a paragraph that should reflow
+on a single source line.
+
 Title & Subtitle
 ----------------
 
