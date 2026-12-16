@@ -7,6 +7,8 @@
 #include <algorithm>
 #include <cstddef>
 
+#include <fmt/format.h>
+
 #include "docraft/backend/pdf/docraft_haru_backend.h"
 #include "docraft/exception/docraft_exceptions.h"
 #include "docraft/loom/nodes/docraft_loom_layout_box_access.h"
@@ -223,6 +225,15 @@ namespace docraft::loom {
 
         body_top_y_ = header_extent + body_margins_.top;
         body_height_ = page_height - header_extent - footer_extent - body_margins_.top - body_margins_.bottom;
+        if (body_height_ <= 0.0F)
+        {
+            // Only a non-positive height is rejected: a positive-but-small body is legal
+            // (oversized nodes already get an overflow warning), so no arbitrary minimum.
+            throw docraft::exception::LayoutConfigurationException(fmt::format(
+                "Header ({:.1f}pt) + footer ({:.1f}pt) + body margins ({:.1f}pt) exceed the page height "
+                "({:.1f}pt); no room left for the body",
+                header_extent, footer_extent, body_margins_.top + body_margins_.bottom, page_height));
+        }
 
         executor.run(*root_node_, page_width - body_margins_.left - body_margins_.right, body_margins_.left,
                      body_top_y_);

@@ -62,7 +62,7 @@ offending attribute and what the tag actually accepts.
 |---|---|---|
 | `name` | string | Debug/lookup label only, no layout effect. |
 | `x`, `y` | float | Meaningful only when `position="absolute"` (or implied — see below). |
-| `width`, `height` | float | Only has effect on node types that expose a setter for it (Rectangle, Canvas, Image, Text `width`=wrap width, Blank `height`). See `references/gotchas.md` #7 for which tags silently ignore it. |
+| `width`, `height` | float | Only has effect on node types that expose a setter for it (Rectangle, Canvas, Image, Text `width`=wrap width, Blank `height`). `<List>`, `<Paragraph>`, `<Line>`, `<CurveLine>` and `<Table>` reject it with a parse error. |
 | `padding` | float | Inset between a container's box and its children. No-op on leaf nodes. |
 | `margin` | float | Shorthand for all 4 edges — space a node asks its parent's stack to reserve around it. Adjacent siblings' touching margins are combined via true CSS-style collapsing: `max(positive requests) + min(negative requests)` — so a lone negative margin still pulls siblings together instead of being dropped. |
 | `margin_top`/`right`/`bottom`/`left` | float | Per-edge override; combines with `margin` (per-edge wins where set). The two edges *along* the stack's own axis (top/bottom in a vertical `<Layout>`, left/right in a horizontal one) participate in the collapsing above. The two **cross-axis** edges (left/right in a vertical Layout, top/bottom in a horizontal one) have no sibling to collapse against — each is honored as a plain per-child offset within that child's own slot, and the container grows to still fit it. |
@@ -129,10 +129,7 @@ conditional/branching directive** — only `visible` (boolean show/hide of one e
 1. Every attribute you used exists on that tag (check `references/nodes.md` — unrecognized
    attributes are a hard parse error).
 2. `<Cell>` contains exactly one `<Text>` or `<Image>` child, nothing else (a second child or any
-   other tag throws `InvalidInputException` at parse time — see `references/gotchas.md` #3).
+   other tag throws `InvalidInputException` at parse time — see `references/gotchas.md` #2).
 3. If you used `z_index`, remember it only reorders *paint*, not layout position or flow.
-4. If you want per-row table backgrounds, don't rely on `<Row background_color="...">` — it's
-   parsed but never applied (`references/gotchas.md` #2). Set `background_color` per `<Cell>`, or
-   use the table's own `TableTile` for a uniform default.
-5. If you need nested data (e.g. a list of teams each with members), nest `<Foreach>` — `${data()}`
+4. If you need nested data (e.g. a list of teams each with members), nest `<Foreach>` — `${data()}`
    only reads one JSON level deep.

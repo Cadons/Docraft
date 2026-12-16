@@ -40,6 +40,18 @@ TEST(DocraftImageParserTest, RejectsBase64MissingDimensions) {
     EXPECT_THROW(parser.parse(doc.child("Image")), docraft::exception::InvalidInputException);
 }
 
+TEST(DocraftImageParserTest, RejectsBase64ExcessPaddingWithoutOverflow) {
+    const char *xml = R"XML(
+<Image data="base64:A=========" data_width="1" data_height="1" width="20" height="10" />
+)XML";
+
+    pugi::xml_document doc;
+    ASSERT_TRUE(doc.load_string(xml));
+
+    docraft::craft::parser::DocraftImageParser parser;
+    EXPECT_THROW(parser.parse(doc.child("Image")), docraft::exception::InvalidInputException);
+}
+
 TEST(DocraftImageParserTest, ParsesSrcPath)
 {
     const char* xml = R"XML(
