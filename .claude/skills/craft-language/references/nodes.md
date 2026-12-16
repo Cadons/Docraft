@@ -285,8 +285,8 @@ table header** ("Title is reserved for text headings; use HTitle in table header
 `<Cell>` accepts **only** `width` (float, `> 0`) and `background_color` — no other attributes,
 not even the common ones — and exactly **one child, which must be `<Text>` or `<Image>`**. A
 second child, or any other content type, throws `InvalidInputException` at parse time — see
-`gotchas.md` #3. `<Row>` accepts only `background_color`, but see `gotchas.md` #2 — it's parsed
-and never applied.
+`gotchas.md` #2. `<Row>` accepts only `background_color`, which paints the row; cells without
+their own `background_color` inherit it.
 
 **JSON/templated `model` forms:**
 
