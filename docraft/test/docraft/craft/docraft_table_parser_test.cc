@@ -344,3 +344,40 @@ TEST(DocraftTableParserTest, RejectsJsonModelCombinedWithVerticalOrientation)
     EXPECT_EQ(data.orientation, docraft::craft::parser::ParsedTableOrientation::kVertical);
     EXPECT_FALSE(data.model_data_template.has_value());
 }
+
+TEST(DocraftTableParserTest, HTitleWithTextChildThrows) {
+    // Regression test for issue #109: a <Text> child used to be silently dropped.
+    const char *xml = R"XML(
+<Table>
+  <THead><HTitle><Text>Name</Text></HTitle></THead>
+  <TBody><Row><Cell><Text>c</Text></Cell></Row></TBody>
+</Table>)XML";
+    pugi::xml_document doc;
+    ASSERT_TRUE(doc.load_string(xml));
+    EXPECT_THROW(docraft::craft::parser::DocraftTableParser{}.parse(doc.child("Table")),
+                 docraft::exception::InvalidInputException);
+}
+
+TEST(DocraftTableParserTest, VTitleWithElementChildThrows) {
+    const char *xml = R"XML(
+<Table model="vertical">
+  <TBody><Row><VTitle><Text>Name</Text></VTitle><Cell><Text>c</Text></Cell></Row></TBody>
+</Table>)XML";
+    pugi::xml_document doc;
+    ASSERT_TRUE(doc.load_string(xml));
+    EXPECT_THROW(docraft::craft::parser::DocraftTableParser{}.parse(doc.child("Table")),
+                 docraft::exception::InvalidInputException);
+}
+
+TEST(DocraftTableParserTest, HTitleTextWithSurroundingWhitespaceAndTemplateIsAccepted) {
+    const char *xml = R"XML(
+<Table>
+  <THead><HTitle>
+    ${name}
+  </HTitle></THead>
+  <TBody><Row><Cell><Text>c</Text></Cell></Row></TBody>
+</Table>)XML";
+    pugi::xml_document doc;
+    ASSERT_TRUE(doc.load_string(xml));
+    EXPECT_NO_THROW(docraft::craft::parser::DocraftTableParser{}.parse(doc.child("Table")));
+}
