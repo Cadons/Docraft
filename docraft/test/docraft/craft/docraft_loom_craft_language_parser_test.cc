@@ -4,6 +4,7 @@
 #include <iterator>
 #include <memory>
 
+#include <fmt/format.h>
 #include <gtest/gtest.h>
 
 #include "docraft/craft/docraft_loom_craft_language_parser.h"
@@ -235,15 +236,10 @@ namespace {
 // searches for that encoding.
 std::string utf16be_hex(const std::string& text)
 {
-  static constexpr char kDigits[] = "0123456789ABCDEF";
-  std::string out = "0000";
-  out.clear();
+  std::string out;
   for (const char c : text)
   {
-    const auto b = static_cast<unsigned char>(c);
-    out += "00";
-    out += kDigits[b >> 4];
-    out += kDigits[b & 0xF];
+    out += fmt::format("{:04X}", static_cast<unsigned int>(static_cast<unsigned char>(c)));
   }
   return out;
 }

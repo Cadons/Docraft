@@ -212,9 +212,12 @@ namespace docraft::craft {
         // mode). Only the plain text fields are wired -- CreationDate/ModificationDate/Trapped/
         // GtsPdfx/AutoKeywords are known but not yet supported and are skipped; any other tag
         // is rejected.
+        // A null template_engine renders values with a default (empty) engine.
         void apply_metadata(const pugi::xml_node& metadata_node, loom::DocraftLoomPdfCreator& creator,
-                            const docraft::templating::DocraftTemplateEngine& template_engine)
+                            const docraft::templating::DocraftTemplateEngine* template_engine)
         {
+            const docraft::templating::DocraftTemplateEngine default_engine;
+            const auto& engine = template_engine ? *template_engine : default_engine;
             DocraftDocumentMetadata metadata;
             for (const pugi::xml_node child : metadata_node.children())
             {
@@ -231,7 +234,7 @@ namespace docraft::craft {
                 {
                     continue; // known but not yet supported
                 }
-                const std::string value = template_engine.render_template_string(child.child_value());
+                const std::string value = engine.render_template_string(child.child_value());
                 if (tag == std::string{elements::metadata::kDocumentTitle})
                 {
                     metadata.set_title(value);
@@ -467,8 +470,7 @@ namespace docraft::craft {
         }
         if (metadata_node)
         {
-            const docraft::templating::DocraftTemplateEngine default_engine;
-            apply_metadata(metadata_node, *creator_, template_engine_ ? *template_engine_ : default_engine);
+            apply_metadata(metadata_node, *creator_, template_engine_.get());
         }
     }
 } // namespace docraft::craft
