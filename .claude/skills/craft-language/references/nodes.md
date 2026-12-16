@@ -31,7 +31,7 @@ explicitly recomputes this derived margin; an explicit `margin`/`margin_*` attri
 
 Newlines in the text are hard line breaks and blank lines are preserved as empty lines (one
 line-height gap); leading/trailing whitespace is trimmed and runs of spaces collapse. See
-`gotchas.md` #11.
+`gotchas.md` #12.
 
 ## `<PageNumber />`
 
@@ -401,5 +401,5 @@ Vertical spacer.
 
 ## `<NewPage />`
 
-Zero-size forced page-break marker, self-closing, no attributes. Only forces a break when a
-**direct top-level child of `<Body>`** — see `pagination.md`.
+Zero-size forced page-break marker, self-closing, no attributes. Only allowed as a
+**direct top-level child of `<Body>`** (anywhere else is a parse error) — see `pagination.md`.
