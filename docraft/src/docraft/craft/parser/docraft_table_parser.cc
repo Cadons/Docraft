@@ -102,7 +102,7 @@ namespace docraft::craft::parser {
             }
             if (auto font_size_attr = title.attribute(elements::table_title::attribute::kFontSize.data()))
             {
-                const float font_size = font_size_attr.as_float();
+                const float font_size = detail::parse_float_attribute(title, elements::table_title::attribute::kFontSize);
                 if (font_size <= 0.0F)
                 {
                     throw docraft::exception::InvalidInputException("Table title font_size must be > 0");
@@ -133,7 +133,7 @@ namespace docraft::craft::parser {
             ParsedTableCellData data;
             if (auto width_attr = cell.attribute(basic::attribute::kWidth.data()))
             {
-                const float explicit_width = width_attr.as_float();
+                const float explicit_width = detail::parse_float_attribute(cell, basic::attribute::kWidth);
                 if (explicit_width <= 0.0F) {
                     throw docraft::exception::InvalidInputException("Cell width must be > 0");
                 }
@@ -248,7 +248,7 @@ namespace docraft::craft::parser {
 
         if (auto baseline_attr = craft_language_source.attribute(elements::table::attribute::kBaselineOffset.data()))
         {
-            data.baseline_offset = baseline_attr.as_float();
+            data.baseline_offset = detail::parse_float_attribute(craft_language_source, elements::table::attribute::kBaselineOffset);
         }
 
         // "horizontal"/"vertical" set orientation directly; any other value is a JSON

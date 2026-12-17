@@ -30,9 +30,8 @@ namespace docraft::craft::parser {
                 elements::rectangle::attribute::kBorderColor.data())) {
             data.border_color = detail::get_color_attribute_raw(border_color_attr);
         }
-        if (auto border_width_attr = craft_language_source.attribute(
-                elements::rectangle::attribute::kBorderWidth.data())) {
-            data.border_width = border_width_attr.as_float();
+        if (auto border_width_attr = craft_language_source.attribute(elements::rectangle::attribute::kBorderWidth.data())) {
+            data.border_width = detail::parse_float_attribute(craft_language_source, elements::rectangle::attribute::kBorderWidth, detail::NumberConstraint::kNonNegative);
         }
         if (auto border_style_attr = craft_language_source.attribute(
                 elements::rectangle::attribute::kBorderStyle.data())) {

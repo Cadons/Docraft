@@ -64,8 +64,8 @@ namespace docraft::craft::parser {
                     throw docraft::exception::InvalidInputException(
                         "Base64 image data requires data_width and data_height.");
                 }
-                const int pixel_width = width_attr.as_int();
-                const int pixel_height = height_attr.as_int();
+                const int pixel_width = detail::parse_int_attribute(craft_language_source, elements::image::attribute::kDataWidth);
+                const int pixel_height = detail::parse_int_attribute(craft_language_source, elements::image::attribute::kDataHeight);
                 if (pixel_width <= 0 || pixel_height <= 0) {
                     throw docraft::exception::InvalidInputException("Base64 image data has invalid dimensions.");
                 }

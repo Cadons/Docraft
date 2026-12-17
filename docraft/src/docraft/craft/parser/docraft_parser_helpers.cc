@@ -22,6 +22,12 @@
 #include <format>
 #include <ranges>
 
+#include <charconv>
+#include <cmath>
+#include <limits>
+#include <sstream>
+#include <locale>
+
 #include <fmt/format.h>
 
 #include "docraft/exception/docraft_exceptions.h"
@@ -194,6 +200,82 @@ namespace docraft::craft::parser::detail {
         }
     }
 
+    namespace {
+        [[noreturn]] void throw_bad_attribute(const pugi::xml_node& node, std::string_view name,
+                                              const std::string& expectation, const std::string& raw) {
+            if (raw.find("${") != std::string::npos) {
+                throw docraft::exception::InvalidInputException(
+                    fmt::format("Attribute '{}' on <{}> does not support templating (${{...}}); "
+                                "only the attributes listed in the templating docs are resolved from variables",
+                                name, node.name()));
+            }
+            throw docraft::exception::InvalidInputException(
+                fmt::format("Attribute '{}' on <{}> must be {}, got '{}'", name, node.name(), expectation, raw));
+        }
+
+        void check_constraint(const pugi::xml_node& node, std::string_view name, double value,
+                              NumberConstraint constraint, const std::string& raw) {
+            if (constraint == NumberConstraint::kNonNegative && value < 0.0) {
+                throw docraft::exception::InvalidInputException(
+                    fmt::format("Attribute '{}' on <{}> must be >= 0, got '{}'", name, node.name(), raw));
+            }
+            if (constraint == NumberConstraint::kPositive && !(value > 0.0)) {
+                throw docraft::exception::InvalidInputException(
+                    fmt::format("Attribute '{}' on <{}> must be > 0, got '{}'", name, node.name(), raw));
+            }
+        }
+    } // namespace
+
+    float parse_float_attribute(const pugi::xml_node& node, std::string_view name, NumberConstraint constraint) {
+        const std::string raw = node.attribute(std::string{name}.c_str()).as_string();
+        const std::string text = trim_whitespace(raw);
+        const bool charset_ok = !text.empty() &&
+            text.find_first_not_of("0123456789+-.eE") == std::string::npos;
+        double value = 0.0;
+        bool ok = false;
+        if (charset_ok) {
+            std::istringstream stream(text);
+            stream.imbue(std::locale::classic());
+            stream >> value;
+            ok = !stream.fail() && stream.eof() && std::isfinite(value) &&
+                 std::fabs(value) <= static_cast<double>(std::numeric_limits<float>::max());
+        }
+        if (!ok) {
+            throw_bad_attribute(node, name, "a number", raw);
+        }
+        check_constraint(node, name, value, constraint, raw);
+        return static_cast<float>(value);
+    }
+
+    int parse_int_attribute(const pugi::xml_node& node, std::string_view name, NumberConstraint constraint) {
+        const std::string raw = node.attribute(std::string{name}.c_str()).as_string();
+        const std::string text = trim_whitespace(raw);
+        const char* first = text.data();
+        const char* last = text.data() + text.size();
+        if (first != last && *first == '+') {
+            ++first;
+        }
+        int value = 0;
+        const auto result = std::from_chars(first, last, value);
+        if (first == last || result.ec != std::errc{} || result.ptr != last) {
+            throw_bad_attribute(node, name, "an integer", raw);
+        }
+        check_constraint(node, name, static_cast<double>(value), constraint, raw);
+        return value;
+    }
+
+    bool parse_bool_attribute(const pugi::xml_node& node, std::string_view name) {
+        const std::string raw = node.attribute(std::string{name}.c_str()).as_string();
+        const std::string text = trim_whitespace(raw);
+        if (text == "true" || text == "1") {
+            return true;
+        }
+        if (text == "false" || text == "0") {
+            return false;
+        }
+        throw_bad_attribute(node, name, "'true' or 'false'", raw);
+    }
+
     DocraftCommonAttributes parse_common_node_attributes(const pugi::xml_node& craft_language_source)
     {
         DocraftCommonAttributes common;
@@ -206,45 +288,45 @@ namespace docraft::craft::parser::detail {
         }
         if (auto x_attr = craft_language_source.attribute(basic::attribute::kX.data()))
         {
-            common.x = x_attr.as_float();
+            common.x = parse_float_attribute(craft_language_source, basic::attribute::kX);
             has_xy = true;
         }
         if (auto y_attr = craft_language_source.attribute(basic::attribute::kY.data()))
         {
-            common.y = y_attr.as_float();
+            common.y = parse_float_attribute(craft_language_source, basic::attribute::kY);
             has_xy = true;
         }
         if (auto width_attr = craft_language_source.attribute(basic::attribute::kWidth.data()))
         {
-            common.width = width_attr.as_float();
+            common.width = parse_float_attribute(craft_language_source, basic::attribute::kWidth, NumberConstraint::kNonNegative);
         }
         if (auto height_attr = craft_language_source.attribute(basic::attribute::kHeight.data()))
         {
-            common.height = height_attr.as_float();
+            common.height = parse_float_attribute(craft_language_source, basic::attribute::kHeight, NumberConstraint::kNonNegative);
         }
         if (auto padding_attr = craft_language_source.attribute(basic::attribute::kPadding.data()))
         {
-            common.padding = padding_attr.as_float();
+            common.padding = parse_float_attribute(craft_language_source, basic::attribute::kPadding, NumberConstraint::kNonNegative);
         }
         if (auto margin_attr = craft_language_source.attribute(basic::attribute::kMargin.data()))
         {
-            common.margin = margin_attr.as_float();
+            common.margin = parse_float_attribute(craft_language_source, basic::attribute::kMargin);
         }
         if (auto margin_top_attr = craft_language_source.attribute(basic::attribute::kMarginTop.data()))
         {
-            common.margin_top = margin_top_attr.as_float();
+            common.margin_top = parse_float_attribute(craft_language_source, basic::attribute::kMarginTop);
         }
         if (auto margin_right_attr = craft_language_source.attribute(basic::attribute::kMarginRight.data()))
         {
-            common.margin_right = margin_right_attr.as_float();
+            common.margin_right = parse_float_attribute(craft_language_source, basic::attribute::kMarginRight);
         }
         if (auto margin_bottom_attr = craft_language_source.attribute(basic::attribute::kMarginBottom.data()))
         {
-            common.margin_bottom = margin_bottom_attr.as_float();
+            common.margin_bottom = parse_float_attribute(craft_language_source, basic::attribute::kMarginBottom);
         }
         if (auto margin_left_attr = craft_language_source.attribute(basic::attribute::kMarginLeft.data()))
         {
-            common.margin_left = margin_left_attr.as_float();
+            common.margin_left = parse_float_attribute(craft_language_source, basic::attribute::kMarginLeft);
         }
         if (auto position_attr = craft_language_source.attribute(basic::attribute::kPosition.data()))
         {
@@ -267,14 +349,14 @@ namespace docraft::craft::parser::detail {
             common.position_mode = PositionMode::kAbsolute;
         }
         if (auto weight_attr = craft_language_source.attribute(basic::attribute::kWeight.data())) {
-            common.weight = weight_attr.as_float();
+            common.weight = parse_float_attribute(craft_language_source, basic::attribute::kWeight, NumberConstraint::kNonNegative);
         }
         if (auto z_index_attr = craft_language_source.attribute(basic::attribute::kZIndex.data())) {
-            common.z_index = z_index_attr.as_int();
+            common.z_index = parse_int_attribute(craft_language_source, basic::attribute::kZIndex);
         }
         if (auto visible_attr = craft_language_source.attribute(basic::attribute::kVisible.data()))
         {
-            common.visible = visible_attr.as_bool();
+            common.visible = parse_bool_attribute(craft_language_source, basic::attribute::kVisible);
         }
 
         return common;

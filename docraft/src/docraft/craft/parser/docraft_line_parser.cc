@@ -25,29 +25,28 @@ namespace docraft::craft::parser {
         ParsedLineData data;
         if (auto x1_attr = craft_language_source.attribute(elements::line::attribute::kX1.data()))
         {
-            data.x1 = x1_attr.as_float();
+            data.x1 = detail::parse_float_attribute(craft_language_source, elements::line::attribute::kX1);
         }
         if (auto y1_attr = craft_language_source.attribute(elements::line::attribute::kY1.data()))
         {
-            data.y1 = y1_attr.as_float();
+            data.y1 = detail::parse_float_attribute(craft_language_source, elements::line::attribute::kY1);
         }
         if (auto x2_attr = craft_language_source.attribute(elements::line::attribute::kX2.data()))
         {
-            data.x2 = x2_attr.as_float();
+            data.x2 = detail::parse_float_attribute(craft_language_source, elements::line::attribute::kX2);
         }
         if (auto y2_attr = craft_language_source.attribute(elements::line::attribute::kY2.data()))
         {
-            data.y2 = y2_attr.as_float();
+            data.y2 = detail::parse_float_attribute(craft_language_source, elements::line::attribute::kY2);
         }
         if (auto border_color_attr = craft_language_source.attribute(
                 elements::line::attribute::kBorderColor.data()))
         {
             data.border_color = detail::get_color_attribute_raw(border_color_attr);
         }
-        if (auto border_width_attr = craft_language_source.attribute(
-                elements::line::attribute::kBorderWidth.data()))
+        if (auto border_width_attr = craft_language_source.attribute(elements::line::attribute::kBorderWidth.data()))
         {
-            data.border_width = border_width_attr.as_float();
+            data.border_width = detail::parse_float_attribute(craft_language_source, elements::line::attribute::kBorderWidth, detail::NumberConstraint::kNonNegative);
         }
         if (auto border_style_attr = craft_language_source.attribute(
                 elements::line::attribute::kBorderStyle.data()))
