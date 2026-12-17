@@ -45,7 +45,7 @@ namespace docraft::loom {
                 LOG_WARNING("Failed to embed bundled font '" + name + "'; it will not be available via font_name.");
                 continue;
             }
-            registry.register_font_alias(name, internal_name);
+            font_backend->register_font_alias(name, internal_name);
         }
     }
 
@@ -105,8 +105,7 @@ namespace docraft::loom {
             {
                 throw docraft::exception::BackendStateException("Failed to load font file: " + *path);
             }
-            docraft::utils::DocraftFontRegistry::instance().register_font_alias(family_name + alias_suffix,
-                internal_name);
+            font_backend->register_font_alias(family_name + alias_suffix, internal_name);
         };
         register_variant(normal_path, "");
         register_variant(bold_path, "-Bold");
@@ -132,6 +131,11 @@ namespace docraft::loom {
     void DocraftLoomPdfCreator::set_footer_margins(const Margins& margins)
     {
         footer_margins_ = margins;
+    }
+
+    const docraft::backend::IDocraftFontBackend* DocraftLoomPdfCreator::font_backend() const
+    {
+        return backend_->font_backend();
     }
 
     const std::shared_ptr<interfaces::DocraftLoomIVisitorNode>& DocraftLoomPdfCreator::root_node() const
