@@ -378,6 +378,11 @@ the point of `weight` for those.
 | `data_width`, `data_height` | int | required with base64 `data`; must be `> 0`; decoded byte count must equal `width * height * 3` (RGB) |
 | `width`, `height` | float (common) | requested display size in points — **never auto-derived from the file** |
 
+A relative `src` resolves against the `.craft` file's directory (via `load_from_file`/`docraft_tool`;
+`parse(string)` uses the CWD unless `set_base_directory()` is called), after `${...}` expansion;
+absolute paths are unchanged. A missing file is a parse/validation error
+(`Image file not found: <resolved path> (src="...")`); inline `data` images are not checked.
+
 `src` and `data` together throws. Image format derives from `src`'s extension first letter:
 `p`/`P` → PNG, `j`/`J` → JPEG, else raw.
 

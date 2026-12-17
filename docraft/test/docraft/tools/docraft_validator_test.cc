@@ -171,6 +171,34 @@ TEST(DocraftValidatorTest, StrictModeDoesNotFlagResolvedVariable)
     EXPECT_FALSE(result.has_warnings());
 }
 
+TEST(DocraftValidatorTest, MissingImageFileIsReportedWithResolvedPath)
+{
+    const auto craft_file = write_temp_file(
+        ".craft", "<Document><Body><Image src=\"no_such_logo.png\" width=\"5\" height=\"5\"/></Body></Document>");
+
+    const docraft::tools::DocraftValidator validator;
+    const auto result = validator.validate(craft_file);
+
+    ASSERT_TRUE(result.has_errors());
+    const auto& message = result.issues.front().message;
+    EXPECT_NE(message.find("Image file not found"), std::string::npos) << message;
+    EXPECT_NE(message.find((craft_file.parent_path() / "no_such_logo.png").string()), std::string::npos) << message;
+}
+
+TEST(DocraftValidatorTest, ExistingRelativeImageNextToCraftFileIsValid)
+{
+    const auto craft_file = write_temp_file(
+        ".craft", "<Document><Body><Image src=\"sibling.png\" width=\"5\" height=\"5\"/></Body></Document>");
+    const auto image_file = craft_file.parent_path() / "sibling.png";
+    std::ofstream(image_file) << "x";
+
+    const docraft::tools::DocraftValidator validator;
+    const auto result = validator.validate(craft_file);
+    std::filesystem::remove(image_file);
+
+    EXPECT_FALSE(result.has_errors());
+}
+
 TEST(DocraftValidatorTest, ValidResultCarriesParsedCreatorForReuse)
 {
     const auto craft_file = write_temp_file(".craft", "<Document><Body><Text>Hello</Text></Body></Document>");

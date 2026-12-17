@@ -27,6 +27,7 @@
 #include "docraft/exception/docraft_exceptions.h"
 #include "docraft/loom/charts/docraft_chart_types.h"
 #include "docraft/loom/craft/docraft_loom_tag_handler_registry.h"
+#include "docraft/utils/docraft_file_utils.h"
 #include "docraft/loom/craft/docraft_loom_tree_builder_utils.h"
 
 namespace docraft::loom::craft {
@@ -43,6 +44,11 @@ namespace docraft::loom::craft {
     void DocraftLoomTreeBuilder::set_default_font_family(const std::string& font_family)
     {
         default_font_family_ = font_family;
+    }
+
+    void DocraftLoomTreeBuilder::set_base_directory(const std::filesystem::path& base_directory)
+    {
+        base_directory_ = base_directory;
     }
 
     namespace tokens = docraft::craft;
@@ -238,7 +244,21 @@ namespace docraft::loom::craft {
         }
         else if (data.path.has_value())
         {
-            node.set_path(render_template_text(*data.path));
+            // Templating first, so `${...}` in src is expanded before the path is resolved.
+            const std::string src = render_template_text(*data.path);
+            if (src.contains("${"))
+            {
+                // Still unresolved (non-strict engine): can't be a real file, leave as-is.
+                node.set_path(src);
+                return;
+            }
+            const auto resolved = docraft::utils::DocraftFileUtils::resolve_against(src, base_directory_);
+            if (std::error_code ec; verify_image_files_ && !std::filesystem::is_regular_file(resolved, ec))
+            {
+                throw docraft::exception::InvalidInputException(
+                    "Image file not found: " + resolved.string() + " (src=\"" + src + "\")");
+            }
+            node.set_path(resolved.string());
         }
     }
 } // namespace docraft::loom::craft
