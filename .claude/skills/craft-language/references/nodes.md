@@ -29,6 +29,10 @@ explicitly recomputes this derived margin; an explicit `margin`/`margin_*` attri
 <Text font_name="OpenSans" style="bold" alignment="justified" underline="true">Body copy.</Text>
 ```
 
+Newlines in the text are hard line breaks and blank lines are preserved as empty lines (one
+line-height gap); leading/trailing whitespace is trimmed and runs of spaces collapse. See
+`gotchas.md` #9.
+
 ## `<PageNumber />`
 
 Subclass of Text — same attribute set (`font_size`, `font_name`, `color`, `style`, `alignment`,
@@ -277,7 +281,9 @@ JSON/templated model, or it throws ("THead tag not found, it is mandatory").
 </Table>
 ```
 
-`<HTitle>`/`<VTitle>` accept: `alignment` (`left`/`right`/`center`/`justified`, default
+`<HTitle>`/`<VTitle>` take **plain text content only** (`<HTitle>Name</HTitle>`); a child element
+such as `<Text>` throws `InvalidInputException` (unlike `<Cell>`). They have no `font_name` but use
+the `<Settings><Fonts default="...">` family (bold variant by default). They accept: `alignment` (`left`/`right`/`center`/`justified`, default
 `center`), `style` (`normal`/`bold`/`italic`/`bold_italic`, default `bold`), `color`,
 `background_color` (no `border_*`), `font_size` (must be `> 0`). **`<Title>` is rejected inside a
 table header** ("Title is reserved for text headings; use HTitle in table headers").

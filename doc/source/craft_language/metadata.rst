@@ -8,13 +8,24 @@ that are embedded in the output file.
 
    Only the six string fields below are currently wired up from Craft
    Language XML. ``<CreationDate>``/``<ModificationDate>``/``<Trapped>``/
-   ``<GtsPdfx>``/``<AutoKeywords>`` are silently skipped by the parser today
-   — they are not parse errors, they simply have no effect. The underlying
+   ``<GtsPdfx>``/``<AutoKeywords>`` are known but not yet supported: they are
+   accepted by the parser and skipped, so they have no effect. Any other
+   child tag of ``<Metadata>`` (for example a misspelled ``<Title>`` instead
+   of ``<DocumentTitle>``) is a parse error (``Unknown element <Title> in
+   <Metadata>``). The underlying
    ``DocraftDocumentMetadata`` C++ type does support dates, trapping, and
    GTS-PDFX (see :doc:`../api/model_types`); there is currently no automatic
    keyword extraction utility in the codebase at all. If you need any of
    these, set them from C++ via ``DocraftLoomPdfCreator::set_metadata()``
    (see :doc:`../getting_started`) rather than from the ``.craft`` file.
+
+Templating
+----------
+
+Metadata values go through the same template engine as ``<Text>`` content, so
+``<Author>${author}</Author>`` is resolved from the template data. An
+unresolved variable behaves exactly as it does in ``<Text>``: a warning and
+the placeholder left as written, or a hard error with ``--strict``.
 
 Example
 -------

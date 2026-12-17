@@ -196,6 +196,10 @@ namespace docraft::loom::pipeline {
             style.alignment = (text->alignment() == nodes::TextAlignment::kJustified && is_last_line)
                                   ? nodes::TextAlignment::kLeft
                                   : text->alignment();
+            if (lines[i].empty())
+            {
+                continue; // empty line: advances by a line height, draws nothing
+            }
             const float y = box_top + ascent + line_height * static_cast<float>(i);
             text_backend_->begin_text();
             // Unlike the single-line branch above, this loop never went through

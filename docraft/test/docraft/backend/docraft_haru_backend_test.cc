@@ -1,6 +1,10 @@
 #include <gtest/gtest.h>
 
+#include <cstdint>
 #include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <vector>
 #include <string>
 
 #include "docraft/backend/pdf/docraft_haru_backend.h"
@@ -245,3 +249,156 @@ TEST(DocraftHaruPageBackendLifetimeTest, ClearsProviderRegistrationOnDestruction
     EXPECT_THROW(state->ensure_page_provider(), docraft::exception::BackendStateException);
 }
 } // namespace docraft::test::backend
+
+namespace docraft::test::backend {
+namespace {
+std::uint32_t crc32_of(const std::vector<unsigned char>& bytes) {
+    std::uint32_t crc = 0xFFFFFFFFU;
+    for (const auto b : bytes) {
+        crc ^= b;
+        for (int i = 0; i < 8; ++i) {
+            crc = (crc >> 1) ^ (0xEDB88320U & (0U - (crc & 1U)));
+        }
+    }
+    return ~crc;
+}
+
+void put32(std::vector<unsigned char>& out, std::uint32_t v) {
+    for (int shift = 24; shift >= 0; shift -= 8) {
+        out.push_back(static_cast<unsigned char>((v >> shift) & 0xFFU));
+    }
+}
+
+void put_chunk(std::vector<unsigned char>& png, const std::string& type,
+               const std::vector<unsigned char>& payload) {
+    put32(png, static_cast<std::uint32_t>(payload.size()));
+    std::vector<unsigned char> body(type.begin(), type.end());
+    body.insert(body.end(), payload.begin(), payload.end());
+    png.insert(png.end(), body.begin(), body.end());
+    put32(png, crc32_of(body));
+}
+
+// Builds a valid 8-bit RGB PNG (stored deflate blocks) filled with a single colour.
+std::vector<unsigned char> make_png(unsigned char r, unsigned char g, unsigned char b,
+                                    std::uint32_t size = 4) {
+    std::vector<unsigned char> png = {0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A};
+    std::vector<unsigned char> ihdr;
+    put32(ihdr, size);
+    put32(ihdr, size);
+    ihdr.insert(ihdr.end(), {8, 2, 0, 0, 0});
+    put_chunk(png, "IHDR", ihdr);
+
+    std::vector<unsigned char> raw;
+    for (std::uint32_t y = 0; y < size; ++y) {
+        raw.push_back(0);  // filter: none
+        for (std::uint32_t x = 0; x < size; ++x) {
+            raw.insert(raw.end(), {r, g, b});
+        }
+    }
+    std::uint32_t a = 1;
+    std::uint32_t bsum = 0;
+    for (const auto v : raw) {
+        a = (a + v) % 65521U;
+        bsum = (bsum + a) % 65521U;
+    }
+    std::vector<unsigned char> z = {0x78, 0x01, 0x01};
+    const auto len = static_cast<std::uint16_t>(raw.size());
+    z.push_back(static_cast<unsigned char>(len & 0xFFU));
+    z.push_back(static_cast<unsigned char>(len >> 8));
+    z.push_back(static_cast<unsigned char>(~len & 0xFFU));
+    z.push_back(static_cast<unsigned char>((~len >> 8) & 0xFFU));
+    z.insert(z.end(), raw.begin(), raw.end());
+    put32(z, (bsum << 16) | a);
+    put_chunk(png, "IDAT", z);
+    put_chunk(png, "IEND", {});
+    return png;
+}
+
+std::size_t count_image_objects(const std::filesystem::path& pdf_path) {
+    std::ifstream in(pdf_path, std::ios::binary);
+    const std::string content((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    std::size_t count = 0;
+    for (auto pos = content.find("/Subtype /Image"); pos != std::string::npos;
+         pos = content.find("/Subtype /Image", pos + 1)) {
+        ++count;
+    }
+    return count;
+}
+
+class DocraftHaruImageCacheTest : public ::testing::Test {
+protected:
+    // Draws on several pages through `draw`, saves, and returns the image object count.
+    template<typename DrawFn>
+    std::size_t render(DrawFn&& draw, int pages = 5) {
+        docraft::backend::pdf::DocraftHaruBackend backend;
+        for (int i = 0; i < pages; ++i) {
+            if (i > 0) {
+                backend.edit_page_rendering()->add_new_page();
+            }
+            draw(*backend.edit_image_rendering(), i);
+        }
+        const auto out = docraft::test::utils::make_unique_temp_path(".pdf");
+        backend.output_backend()->save_to_file(out.string());
+        const auto n = count_image_objects(out);
+        std::filesystem::remove(out);
+        return n;
+    }
+};
+}  // namespace
+
+TEST_F(DocraftHaruImageCacheTest, FilePngDrawnOnEveryPageIsEmbeddedOnce) {
+    const auto path = docraft::test::utils::make_unique_temp_path(".png");
+    {
+        const auto png = make_png(255, 0, 0);
+        std::ofstream(path, std::ios::binary).write(reinterpret_cast<const char*>(png.data()),
+                                                    static_cast<std::streamsize>(png.size()));
+    }
+    EXPECT_EQ(render([&](auto& img, int) { img.draw_png_image(path.string(), 10, 10, 50, 50); }), 1U);
+    std::filesystem::remove(path);
+}
+
+TEST_F(DocraftHaruImageCacheTest, InMemoryPngDrawnOnEveryPageIsEmbeddedOnce) {
+    const auto png = make_png(0, 255, 0);
+    EXPECT_EQ(render([&](auto& img, int) {
+        img.draw_png_image_from_memory(png.data(), png.size(), 10, 10, 50, 50);
+    }), 1U);
+}
+
+TEST_F(DocraftHaruImageCacheTest, SameInMemoryContentInDifferentBuffersIsEmbeddedOnce) {
+    EXPECT_EQ(render([&](auto& img, int) {
+        const auto png = make_png(0, 255, 0);  // fresh buffer each draw
+        img.draw_png_image_from_memory(png.data(), png.size(), 10, 10, 50, 50);
+    }), 1U);
+}
+
+TEST_F(DocraftHaruImageCacheTest, DifferentImagesAreEmbeddedSeparately) {
+    const auto red = make_png(255, 0, 0);
+    const auto blue = make_png(0, 0, 255);
+    EXPECT_EQ(render([&](auto& img, int) {
+        img.draw_png_image_from_memory(red.data(), red.size(), 10, 10, 50, 50);
+        img.draw_png_image_from_memory(blue.data(), blue.size(), 80, 10, 50, 50);
+    }), 2U);
+}
+
+TEST_F(DocraftHaruImageCacheTest, RawRgbIsCachedByContentAndDimensions) {
+    const std::vector<unsigned char> a(4 * 4 * 3, 10);
+    const std::vector<unsigned char> b(4 * 4 * 3, 200);
+    EXPECT_EQ(render([&](auto& img, int) {
+        img.draw_raw_rgb_image_from_memory(a.data(), 4, 4, 10, 10, 50, 50);
+    }), 1U);
+    EXPECT_EQ(render([&](auto& img, int) {
+        img.draw_raw_rgb_image_from_memory(a.data(), 4, 4, 10, 10, 50, 50);
+        img.draw_raw_rgb_image_from_memory(b.data(), 4, 4, 70, 10, 50, 50);
+        img.draw_raw_rgb_image_from_memory(a.data(), 2, 8, 130, 10, 50, 50);
+    }), 3U);
+}
+
+TEST_F(DocraftHaruImageCacheTest, FailedLoadIsNotCachedAndStillThrows) {
+    docraft::backend::pdf::DocraftHaruBackend backend;
+    EXPECT_THROW(backend.edit_image_rendering()->draw_png_image("/nonexistent/x.png", 0, 0, 10, 10),
+                 docraft::exception::RenderingFailedException);
+    EXPECT_THROW(backend.edit_image_rendering()->draw_png_image("/nonexistent/x.png", 0, 0, 10, 10),
+                 docraft::exception::RenderingFailedException);
+}
+
+}  // namespace docraft::test::backend
