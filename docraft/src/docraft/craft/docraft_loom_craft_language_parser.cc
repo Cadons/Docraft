@@ -16,9 +16,13 @@
 
 #include "docraft/craft/docraft_loom_craft_language_parser.h"
 
+#include <algorithm>
 #include <any>
+#include <array>
 #include <optional>
 #include <string>
+#include <string_view>
+#include <unordered_map>
 
 #include <pugixml.hpp>
 #include <fmt/format.h>
@@ -207,6 +211,42 @@ namespace docraft::craft {
             return default_font;
         }
 
+        using MetadataSetter = void (DocraftDocumentMetadata::*)(const std::string&);
+
+        // <Metadata> subtags that are wired to a DocraftDocumentMetadata field.
+        const std::unordered_map<std::string_view, MetadataSetter> kMetadataSetters{
+            {elements::metadata::kDocumentTitle, &DocraftDocumentMetadata::set_title},
+            {elements::metadata::kAuthor, &DocraftDocumentMetadata::set_author},
+            {elements::metadata::kCreator, &DocraftDocumentMetadata::set_creator},
+            {elements::metadata::kProducer, &DocraftDocumentMetadata::set_producer},
+            {elements::metadata::kSubject, &DocraftDocumentMetadata::set_subject},
+            {elements::metadata::kKeywords, &DocraftDocumentMetadata::set_keywords},
+        };
+
+        // <Metadata> subtags that are recognized but not yet supported; they are skipped.
+        constexpr std::array<std::string_view, 5> kUnsupportedMetadataTags{
+            elements::metadata::kCreationDate,
+            elements::metadata::kModificationDate,
+            elements::metadata::kTrapped,
+            elements::metadata::kGtsPdfx,
+            elements::metadata::kAutoKeywords,
+        };
+
+        bool is_unsupported_metadata_tag(std::string_view tag)
+        {
+            return std::ranges::find(kUnsupportedMetadataTags, tag) != kUnsupportedMetadataTags.end();
+        }
+
+        [[noreturn]] void throw_unknown_metadata_tag(const std::string& tag)
+        {
+            std::string message = "Unknown element <" + tag + "> in <Metadata>";
+            if (tag == "Title")
+            {
+                message += " (did you mean <" + std::string{elements::metadata::kDocumentTitle} + ">?)";
+            }
+            throw docraft::exception::InvalidInputException(message);
+        }
+
         // Applies a <Metadata> element's simple string subtags to the creator. Every value is
         // run through the template engine (same resolution as <Text> content, honoring strict
         // mode). Only the plain text fields are wired -- CreationDate/ModificationDate/Trapped/
@@ -226,48 +266,16 @@ namespace docraft::craft {
                     continue;
                 }
                 const std::string tag = child.name();
-                if (tag == std::string{elements::metadata::kCreationDate} ||
-                    tag == std::string{elements::metadata::kModificationDate} ||
-                    tag == std::string{elements::metadata::kTrapped} ||
-                    tag == std::string{elements::metadata::kGtsPdfx} ||
-                    tag == std::string{elements::metadata::kAutoKeywords})
+                if (is_unsupported_metadata_tag(tag))
                 {
                     continue; // known but not yet supported
                 }
-                const std::string value = engine.render_template_string(child.child_value());
-                if (tag == std::string{elements::metadata::kDocumentTitle})
+                const auto setter = kMetadataSetters.find(tag);
+                if (setter == kMetadataSetters.end())
                 {
-                    metadata.set_title(value);
+                    throw_unknown_metadata_tag(tag);
                 }
-                else if (tag == std::string{elements::metadata::kAuthor})
-                {
-                    metadata.set_author(value);
-                }
-                else if (tag == std::string{elements::metadata::kCreator})
-                {
-                    metadata.set_creator(value);
-                }
-                else if (tag == std::string{elements::metadata::kProducer})
-                {
-                    metadata.set_producer(value);
-                }
-                else if (tag == std::string{elements::metadata::kSubject})
-                {
-                    metadata.set_subject(value);
-                }
-                else if (tag == std::string{elements::metadata::kKeywords})
-                {
-                    metadata.set_keywords(value);
-                }
-                else
-                {
-                    std::string message = "Unknown element <" + tag + "> in <Metadata>";
-                    if (tag == "Title")
-                    {
-                        message += " (did you mean <" + std::string{elements::metadata::kDocumentTitle} + ">?)";
-                    }
-                    throw docraft::exception::InvalidInputException(message);
-                }
+                (metadata.*(setter->second))(engine.render_template_string(child.child_value()));
             }
             creator.set_metadata(metadata);
         }
