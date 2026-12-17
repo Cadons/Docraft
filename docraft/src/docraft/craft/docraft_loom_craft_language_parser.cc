@@ -16,9 +16,13 @@
 
 #include "docraft/craft/docraft_loom_craft_language_parser.h"
 
+#include <algorithm>
 #include <any>
+#include <array>
 #include <optional>
 #include <string>
+#include <string_view>
+#include <unordered_map>
 
 #include <pugixml.hpp>
 #include <fmt/format.h>
@@ -207,40 +211,71 @@ namespace docraft::craft {
             return default_font;
         }
 
-        // Applies a <Metadata> element's simple string subtags to the creator. Only the
-        // plain text fields are wired -- CreationDate/ModificationDate/Trapped/GtsPdfx/
-        // AutoKeywords are left unrecognized (silently skipped) for now.
-        void apply_metadata(const pugi::xml_node& metadata_node, loom::DocraftLoomPdfCreator& creator)
+        using MetadataSetter = void (DocraftDocumentMetadata::*)(const std::string&);
+
+        // <Metadata> subtags that are wired to a DocraftDocumentMetadata field.
+        const std::unordered_map<std::string_view, MetadataSetter> kMetadataSetters{
+            {elements::metadata::kDocumentTitle, &DocraftDocumentMetadata::set_title},
+            {elements::metadata::kAuthor, &DocraftDocumentMetadata::set_author},
+            {elements::metadata::kCreator, &DocraftDocumentMetadata::set_creator},
+            {elements::metadata::kProducer, &DocraftDocumentMetadata::set_producer},
+            {elements::metadata::kSubject, &DocraftDocumentMetadata::set_subject},
+            {elements::metadata::kKeywords, &DocraftDocumentMetadata::set_keywords},
+        };
+
+        // <Metadata> subtags that are recognized but not yet supported; they are skipped.
+        constexpr std::array<std::string_view, 5> kUnsupportedMetadataTags{
+            elements::metadata::kCreationDate,
+            elements::metadata::kModificationDate,
+            elements::metadata::kTrapped,
+            elements::metadata::kGtsPdfx,
+            elements::metadata::kAutoKeywords,
+        };
+
+        bool is_unsupported_metadata_tag(std::string_view tag)
         {
+            return std::ranges::find(kUnsupportedMetadataTags, tag) != kUnsupportedMetadataTags.end();
+        }
+
+        [[noreturn]] void throw_unknown_metadata_tag(const std::string& tag)
+        {
+            std::string message = "Unknown element <" + tag + "> in <Metadata>";
+            if (tag == "Title")
+            {
+                message += " (did you mean <" + std::string{elements::metadata::kDocumentTitle} + ">?)";
+            }
+            throw docraft::exception::InvalidInputException(message);
+        }
+
+        // Applies a <Metadata> element's simple string subtags to the creator. Every value is
+        // run through the template engine (same resolution as <Text> content, honoring strict
+        // mode). Only the plain text fields are wired -- CreationDate/ModificationDate/Trapped/
+        // GtsPdfx/AutoKeywords are known but not yet supported and are skipped; any other tag
+        // is rejected.
+        // A null template_engine renders values with a default (empty) engine.
+        void apply_metadata(const pugi::xml_node& metadata_node, loom::DocraftLoomPdfCreator& creator,
+                            const docraft::templating::DocraftTemplateEngine* template_engine)
+        {
+            const docraft::templating::DocraftTemplateEngine default_engine;
+            const auto& engine = template_engine ? *template_engine : default_engine;
             DocraftDocumentMetadata metadata;
             for (const pugi::xml_node child : metadata_node.children())
             {
+                if (child.type() != pugi::node_element)
+                {
+                    continue;
+                }
                 const std::string tag = child.name();
-                const std::string value = child.child_value();
-                if (tag == std::string{elements::metadata::kDocumentTitle})
+                if (is_unsupported_metadata_tag(tag))
                 {
-                    metadata.set_title(value);
+                    continue; // known but not yet supported
                 }
-                else if (tag == std::string{elements::metadata::kAuthor})
+                const auto setter = kMetadataSetters.find(tag);
+                if (setter == kMetadataSetters.end())
                 {
-                    metadata.set_author(value);
+                    throw_unknown_metadata_tag(tag);
                 }
-                else if (tag == std::string{elements::metadata::kCreator})
-                {
-                    metadata.set_creator(value);
-                }
-                else if (tag == std::string{elements::metadata::kProducer})
-                {
-                    metadata.set_producer(value);
-                }
-                else if (tag == std::string{elements::metadata::kSubject})
-                {
-                    metadata.set_subject(value);
-                }
-                else if (tag == std::string{elements::metadata::kKeywords})
-                {
-                    metadata.set_keywords(value);
-                }
+                (metadata.*(setter->second))(engine.render_template_string(child.child_value()));
             }
             creator.set_metadata(metadata);
         }
@@ -443,7 +478,7 @@ namespace docraft::craft {
         }
         if (metadata_node)
         {
-            apply_metadata(metadata_node, *creator_);
+            apply_metadata(metadata_node, *creator_, template_engine_.get());
         }
     }
 } // namespace docraft::craft
