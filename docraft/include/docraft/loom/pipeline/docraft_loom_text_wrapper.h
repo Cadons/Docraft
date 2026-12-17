@@ -50,16 +50,18 @@ namespace docraft::loom::pipeline {
     private:
         /**
          * @brief Word-wraps a single paragraph (no embedded newlines) into `lines`.
+         * A paragraph with no words yields one empty line.
          */
         void wrap_paragraph(const std::string& paragraph, float max_width, const std::string& font_name,
                             float font_size, std::vector<std::string>& lines) const;
 
         /**
          * @brief Splits a single word wider than max_width into as many character-level
-         * chunks as needed, appending each to `lines`. Never splits a multi-byte UTF-8
-         * codepoint across two chunks.
+         * chunks as needed, appending each to `lines` except the last, which is returned so the
+         * caller can keep filling that line. Never splits a multi-byte UTF-8 codepoint
+         * across two chunks.
          */
-        void split_word_by_character(const std::string& word, float max_width, const std::string& font_name,
+        std::string split_word_by_character(const std::string& word, float max_width, const std::string& font_name,
                                      float font_size, std::vector<std::string>& lines) const;
 
         std::shared_ptr<docraft::backend::IDocraftTextRenderingBackend> text_backend_;

@@ -71,6 +71,12 @@ namespace docraft::loom::craft {
             context.template_engine().render_template_string(title.text));
         text->set_alignment(to_loom_alignment(title.alignment));
         apply_style(*text, title.style);
+        // Titles accept no font_name, so they always take the document default family
+        // (same rule as <Text>/<Cell> text in DocraftLoomTreeBuilder::fill_text_node).
+        if (const auto default_family = context.default_font_family(); default_family.has_value())
+        {
+            text->set_font_family(*default_family);
+        }
         if (title.color.has_value())
         {
             text->set_color(context.resolve_color(*title.color));

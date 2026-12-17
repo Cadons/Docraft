@@ -10,55 +10,25 @@
 
 namespace docraft::loom::nodes {
     namespace {
+        // Clones a cell by copy-constructing the cell and its Text/Image content (rather
+        // than re-setting properties one by one), so every present and future style
+        // field -- strikeout, width, margin, z_index, ... -- and the layout box carry
+        // over automatically. Only the child link is replaced, so the clone never
+        // shares its content node with the source.
         std::shared_ptr<DocraftLoomTableCell> clone_cell(DocraftLoomTableCell& source)
         {
-            auto clone = std::make_shared<DocraftLoomTableCell>();
+            auto clone = std::make_shared<DocraftLoomTableCell>(source);
+            clone->clear_children();
             if (auto content = source.content())
             {
                 if (auto text = std::dynamic_pointer_cast<DocraftLoomText>(content))
                 {
-                    auto text_clone = std::make_shared<DocraftLoomText>(text->text());
-                    text_clone->set_font_family(text->font_family());
-                    text_clone->set_font_size(text->font_size());
-                    text_clone->set_bold(text->bold());
-                    text_clone->set_italic(text->italic());
-                    text_clone->set_underline(text->underline());
-                    text_clone->set_color(text->color());
-                    text_clone->set_alignment(text->alignment());
-                    text_clone->set_wrap_width(text->wrap_width());
-                    text_clone->set_wrapped_lines(text->wrapped_lines());
-                    text_clone->set_ascent(text->ascent());
-                    text_clone->set_descent(text->descent());
-                    clone->set_content(text_clone);
+                    clone->set_content(std::make_shared<DocraftLoomText>(*text));
                 }
                 else if (auto image = std::dynamic_pointer_cast<DocraftLoomImage>(content))
                 {
-                    auto image_clone = std::make_shared<DocraftLoomImage>();
-                    image_clone->set_path(image->path());
-                    if (image->has_raw_data())
-                    {
-                        image_clone->set_raw_data(image->raw_data(), image->raw_pixel_width(),
-                                                  image->raw_pixel_height());
-                    }
-                    image_clone->set_width(image->width());
-                    image_clone->set_height(image->height());
-                    clone->set_content(image_clone);
+                    clone->set_content(std::make_shared<DocraftLoomImage>(*image));
                 }
-            }
-            if (source.background().has_value())
-            {
-                clone->set_background(*source.background());
-            }
-            if (source.explicit_width().has_value())
-            {
-                clone->set_explicit_width(*source.explicit_width());
-            }
-            clone->set_is_title(source.is_title());
-            // Clone must clone also the layout box
-            clone->edit_layout_box() = source.layout_box();
-            if (auto content = clone->content())
-            {
-                content->edit_layout_box() = source.content()->layout_box();
             }
             return clone;
         }

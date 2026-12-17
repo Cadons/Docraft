@@ -40,7 +40,14 @@ one is a case where a document parses fine but doesn't do what a reasonable auth
     elements (see `templating.md`) — dotted paths (`${data("a.b")}`) don't work for `data(...)`;
     that syntax only exists for the separate `${variable}` form.
 
-11. **`<NewPage/>` must be a direct child of `<Body>`.** Nested anywhere else (`<Header>`,
+8. **`<NewPage/>` must be a direct child of `<Body>`.** Nested anywhere else (`<Header>`,
     `<Footer>`, `<Layout>`, `<Rectangle>`, or a `<Foreach>` inside one of those) it is a parse
     error. Pagination never descends into containers, so content wrapped in a `<Layout>` or
     `<Rectangle>` is not split across pages.
+
+9. **Newlines inside `<Text>` are hard breaks; blank lines are kept.** Every `\n` (or `\r\n`)
+    starts a new line, and an empty line renders as one empty line-height gap
+    (`Para one.\n\nPara two` leaves a blank line). Source indentation of a multi-line `<Text>`
+    therefore breaks lines where you wrote them, so write a reflowing paragraph on one source
+    line. Leading/trailing whitespace of the whole text is trimmed; runs of spaces within a line
+    collapse to one space.

@@ -20,6 +20,8 @@
 #include <string>
 #include <unordered_map>
 #include <vector>
+#include <string>
+#include <unordered_map>
 #include <cstddef>
 
 #include "docraft/exception/docraft_exceptions.h"
@@ -128,6 +130,11 @@ namespace docraft::backend::pdf {
 
         // Non-owning observer for page operations
         IPageOperationsProvider *page_operations_provider = nullptr;
+
+        // Image XObjects already embedded in `pdf`, keyed by source (path, or the full
+        // content bytes plus type/dimensions). Handles belong to `pdf`, so this cache must
+        // be cleared whenever `pdf` is freed or replaced.
+        std::unordered_map<std::string, HPDF_Image> image_cache;
 
         /**
          * @brief Registers the page operations provider.

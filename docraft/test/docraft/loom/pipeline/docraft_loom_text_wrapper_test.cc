@@ -70,4 +70,40 @@ namespace docraft::test {
         }
         EXPECT_EQ(rejoined, "Balasubramanian");
     }
+
+    TEST_F(DocraftLoomTextWrapperTest, BlankLineBetweenParagraphsProducesEmptyLine)
+    {
+        EXPECT_THAT(wrapper_->wrap("a\n\nb", 50.0F, "Helvetica", 9.0F), ::testing::ElementsAre("a", "", "b"));
+    }
+
+    TEST_F(DocraftLoomTextWrapperTest, MultipleBlankLinesProduceMultipleEmptyLines)
+    {
+        EXPECT_THAT(wrapper_->wrap("a\n\n\nb", 50.0F, "Helvetica", 9.0F),
+                    ::testing::ElementsAre("a", "", "", "b"));
+    }
+
+    TEST_F(DocraftLoomTextWrapperTest, WhitespaceOnlyInteriorLineIsEmptyLine)
+    {
+        EXPECT_THAT(wrapper_->wrap("a\n    \nb", 50.0F, "Helvetica", 9.0F), ::testing::ElementsAre("a", "", "b"));
+    }
+
+    TEST_F(DocraftLoomTextWrapperTest, LeadingAndTrailingNewlinesAreStillTrimmed)
+    {
+        EXPECT_THAT(wrapper_->wrap("\n\n  a\nb  \n\n", 50.0F, "Helvetica", 9.0F),
+                    ::testing::ElementsAre("a", "b"));
+        EXPECT_THAT(wrapper_->wrap("\n\n", 50.0F, "Helvetica", 9.0F), ::testing::ElementsAre(""));
+    }
+
+    TEST_F(DocraftLoomTextWrapperTest, CrLfBehavesLikeLf)
+    {
+        EXPECT_THAT(wrapper_->wrap("a\r\n\r\nb\r\n", 50.0F, "Helvetica", 9.0F),
+                    ::testing::ElementsAre("a", "", "b"));
+    }
+
+    TEST_F(DocraftLoomTextWrapperTest, NextWordContinuesAfterLastFragmentOfSplitWord)
+    {
+        // "abcdefg" splits into "abcde" + "fg"; "hi" fits after "fg" on the same line.
+        EXPECT_THAT(wrapper_->wrap("abcdefg hi", 5.0F, "Helvetica", 9.0F),
+                    ::testing::ElementsAre("abcde", "fg hi"));
+    }
 } // namespace docraft::test
